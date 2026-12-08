@@ -53,7 +53,7 @@ fn main() {
 
     let pattern_time = start.elapsed();
 
-    let mut avx2_time = pattern_time; // just fucking whatever so the borrow checker is happy
+    let mut sse2_time = pattern_time; // just fucking whatever so the borrow checker is happy
     if is_x86_feature_detected!("sse2") {
         let start = Instant::now();
 
@@ -64,19 +64,19 @@ fn main() {
             black_box(result);
         }
 
-        avx2_time = start.elapsed();
+        sse2_time = start.elapsed();
     }
 
     println!("\n--- Results ---");
 
     println!(
-        "Naive:      {:?} total, {:?} average",
+        "Naive:\t\t{:?} total, {:?} average",
         naive_time,
         naive_time / ITERATIONS as u32
     );
 
     println!(
-        "Pre-parsed: {:?} total, {:?} average",
+        "Pre-parsed:\t{:?} total, {:?} average",
         pattern_time,
         pattern_time / ITERATIONS as u32
     );
@@ -88,17 +88,17 @@ fn main() {
 
     if is_x86_feature_detected!("sse2") {
         println!(
-            "AVX2: {:?} total, {:?} average",
-            avx2_time,
-            avx2_time / ITERATIONS as u32
+            "SSE2:\t\t{:?} total, {:?} average",
+            sse2_time,
+            sse2_time / ITERATIONS as u32
         );
 
         println!(
             "Speedup from naive: {:.2}x\nSpeedup from pattern: {:.2}x",
-            naive_time.as_secs_f64() / avx2_time.as_secs_f64(),
-            pattern_time.as_secs_f64() / avx2_time.as_secs_f64()
+            naive_time.as_secs_f64() / sse2_time.as_secs_f64(),
+            pattern_time.as_secs_f64() / sse2_time.as_secs_f64()
         );
     } else {
-        println!("AVX2 UNSUPPORTED!");
+        println!("SSE2 UNSUPPORTED!");
     }
 }
