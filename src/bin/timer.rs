@@ -67,7 +67,8 @@ fn main() {
     let start = Instant::now();
 
     for _ in 0..ITERATIONS {
-        let result = scanner::scan_sse2_double_anchor(black_box(&code), black_box(&signature.as_bytes()));
+        let result =
+            scanner::scan_sse2_double_anchor(black_box(&code), black_box(&signature.as_bytes()));
 
         assert_eq!(result, vec![offset]);
         black_box(result);
@@ -75,7 +76,7 @@ fn main() {
 
     let sse2_double_time = start.elapsed();
 
-    let mut avx2_time = masked_time; // just fucking whatever so the borrow checker is happy
+    let mut avx2_time = naive_time; // just fucking whatever so the borrow checker is happy
     if is_x86_feature_detected!("avx2") {
         let start = Instant::now();
 
@@ -89,12 +90,15 @@ fn main() {
         avx2_time = start.elapsed();
     }
 
-    let mut avx2_double_time = masked_time; // just fucking whatever so the borrow checker is happy
+    let mut avx2_double_time = naive_time; // just fucking whatever so the borrow checker is happy
     if is_x86_feature_detected!("avx2") {
         let start = Instant::now();
 
         for _ in 0..ITERATIONS {
-            let result = scanner::scan_avx2_double_anchor(black_box(&code), black_box(&signature.as_bytes()));
+            let result = scanner::scan_avx2_double_anchor(
+                black_box(&code),
+                black_box(&signature.as_bytes()),
+            );
 
             assert_eq!(result, vec![offset]);
             black_box(result);
@@ -112,14 +116,14 @@ fn main() {
     );
 
     println!(
-            "Speedup from naive: {:.2}x\nSpeedup from masked: {:.2}x\nSpeedup from SSE2: {:.2}x\nSpeedup from SSE2 Double: {:.2}x\nSpeedup from AVX2: {:.2}x\nSpeedup from AVX2 Double: {:.2}x",
-            naive_time.as_secs_f64() / naive_time.as_secs_f64(),
-            masked_time.as_secs_f64() / naive_time.as_secs_f64(),
-            sse2_time.as_secs_f64() / naive_time.as_secs_f64(),
-            sse2_double_time.as_secs_f64() / naive_time.as_secs_f64(),
-            avx2_time.as_secs_f64() / naive_time.as_secs_f64(),
-            avx2_double_time.as_secs_f64() / naive_time.as_secs_f64()
-        );
+        "Speedup from naive: {:.2}x\nSpeedup from masked: {:.2}x\nSpeedup from SSE2: {:.2}x\nSpeedup from SSE2 Double: {:.2}x\nSpeedup from AVX2: {:.2}x\nSpeedup from AVX2 Double: {:.2}x",
+        naive_time.as_secs_f64() / naive_time.as_secs_f64(),
+        masked_time.as_secs_f64() / naive_time.as_secs_f64(),
+        sse2_time.as_secs_f64() / naive_time.as_secs_f64(),
+        sse2_double_time.as_secs_f64() / naive_time.as_secs_f64(),
+        avx2_time.as_secs_f64() / naive_time.as_secs_f64(),
+        avx2_double_time.as_secs_f64() / naive_time.as_secs_f64()
+    );
 
     println!(
         "\nMasked: {:?} total, {:?} average",
@@ -128,14 +132,14 @@ fn main() {
     );
 
     println!(
-            "Speedup from naive: {:.2}x\nSpeedup from masked: {:.2}x\nSpeedup from SSE2: {:.2}x\nSpeedup from SSE2 Double: {:.2}x\nSpeedup from AVX2: {:.2}x\nSpeedup from AVX2 Double: {:.2}x",
-            naive_time.as_secs_f64() / masked_time.as_secs_f64(),
-            masked_time.as_secs_f64() / masked_time.as_secs_f64(),
-            sse2_time.as_secs_f64() / masked_time.as_secs_f64(),
-            sse2_double_time.as_secs_f64() / masked_time.as_secs_f64(),
-            avx2_time.as_secs_f64() / masked_time.as_secs_f64(),
-            avx2_double_time.as_secs_f64() / masked_time.as_secs_f64()
-        );
+        "Speedup from naive: {:.2}x\nSpeedup from masked: {:.2}x\nSpeedup from SSE2: {:.2}x\nSpeedup from SSE2 Double: {:.2}x\nSpeedup from AVX2: {:.2}x\nSpeedup from AVX2 Double: {:.2}x",
+        naive_time.as_secs_f64() / masked_time.as_secs_f64(),
+        masked_time.as_secs_f64() / masked_time.as_secs_f64(),
+        sse2_time.as_secs_f64() / masked_time.as_secs_f64(),
+        sse2_double_time.as_secs_f64() / masked_time.as_secs_f64(),
+        avx2_time.as_secs_f64() / masked_time.as_secs_f64(),
+        avx2_double_time.as_secs_f64() / masked_time.as_secs_f64()
+    );
 
     println!(
         "\nSSE2: {:?} total, {:?} average",
@@ -144,14 +148,14 @@ fn main() {
     );
 
     println!(
-            "Speedup from naive: {:.2}x\nSpeedup from masked: {:.2}x\nSpeedup from SSE2: {:.2}x\nSpeedup from SSE2 Double: {:.2}x\nSpeedup from AVX2: {:.2}x\nSpeedup from AVX2 Double: {:.2}x",
-            naive_time.as_secs_f64() / sse2_time.as_secs_f64(),
-            masked_time.as_secs_f64() / sse2_time.as_secs_f64(),
-            sse2_time.as_secs_f64() / sse2_time.as_secs_f64(),
-            sse2_double_time.as_secs_f64() / sse2_time.as_secs_f64(),
-            avx2_time.as_secs_f64() / sse2_time.as_secs_f64(),
-            avx2_double_time.as_secs_f64() / sse2_time.as_secs_f64()
-        );
+        "Speedup from naive: {:.2}x\nSpeedup from masked: {:.2}x\nSpeedup from SSE2: {:.2}x\nSpeedup from SSE2 Double: {:.2}x\nSpeedup from AVX2: {:.2}x\nSpeedup from AVX2 Double: {:.2}x",
+        naive_time.as_secs_f64() / sse2_time.as_secs_f64(),
+        masked_time.as_secs_f64() / sse2_time.as_secs_f64(),
+        sse2_time.as_secs_f64() / sse2_time.as_secs_f64(),
+        sse2_double_time.as_secs_f64() / sse2_time.as_secs_f64(),
+        avx2_time.as_secs_f64() / sse2_time.as_secs_f64(),
+        avx2_double_time.as_secs_f64() / sse2_time.as_secs_f64()
+    );
 
     println!(
         "\nSSE2 DOUBLE: {:?} total, {:?} average",
@@ -160,14 +164,14 @@ fn main() {
     );
 
     println!(
-            "Speedup from naive: {:.2}x\nSpeedup from masked: {:.2}x\nSpeedup from SSE2: {:.2}x\nSpeedup from SSE2 Double: {:.2}x\nSpeedup from AVX2: {:.2}x\nSpeedup from AVX2 Double: {:.2}x",
-            naive_time.as_secs_f64() / sse2_double_time.as_secs_f64(),
-            masked_time.as_secs_f64() / sse2_double_time.as_secs_f64(),
-            sse2_time.as_secs_f64() / sse2_double_time.as_secs_f64(),
-            sse2_double_time.as_secs_f64() / sse2_double_time.as_secs_f64(),
-            avx2_time.as_secs_f64() / sse2_double_time.as_secs_f64(),
-            avx2_double_time.as_secs_f64() / sse2_double_time.as_secs_f64()
-        );
+        "Speedup from naive: {:.2}x\nSpeedup from masked: {:.2}x\nSpeedup from SSE2: {:.2}x\nSpeedup from SSE2 Double: {:.2}x\nSpeedup from AVX2: {:.2}x\nSpeedup from AVX2 Double: {:.2}x",
+        naive_time.as_secs_f64() / sse2_double_time.as_secs_f64(),
+        masked_time.as_secs_f64() / sse2_double_time.as_secs_f64(),
+        sse2_time.as_secs_f64() / sse2_double_time.as_secs_f64(),
+        sse2_double_time.as_secs_f64() / sse2_double_time.as_secs_f64(),
+        avx2_time.as_secs_f64() / sse2_double_time.as_secs_f64(),
+        avx2_double_time.as_secs_f64() / sse2_double_time.as_secs_f64()
+    );
 
     if is_x86_feature_detected!("avx2") {
         println!(
