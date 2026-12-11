@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "pattern_scanner"
+name = "bin_utils"
 version = "0.1.0"

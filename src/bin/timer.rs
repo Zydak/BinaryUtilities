@@ -1,4 +1,4 @@
-use pattern_scanner::scanner;
+use bin_utils::scanner;
 
 use std::arch::x86_64::*;
 use std::hint::black_box;
