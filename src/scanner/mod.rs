@@ -1,49 +1,12 @@
-use std::arch::x86_64::{
-    __m128i, __m256i, _mm_and_si128, _mm_cmpeq_epi8, _mm_loadu_si128, _mm_movemask_epi8, _mm_set1_epi8, _mm256_and_si256, _mm256_cmpeq_epi8, _mm256_loadu_si256, _mm256_movemask_epi8, _mm256_set1_epi8,
-};
+use std::arch::x86_64::*;
+
+pub mod legacy;
 
 fn hex_pair_to_u8(data: &[u8]) -> Result<u8, Box<dyn std::error::Error>> {
     return Ok(u8::from_str_radix(std::str::from_utf8(data)?, 16)?);
 }
 
-pub fn scan_naive(code: &[u8], pattern: &[u8]) -> Vec<usize> {
-    let mut output = Vec::new();
-    if pattern.len() <= 0 || code.len() <= 0 {
-        return output;
-    }
-
-    'code: for code_cursor in 0..code.len() {
-        let mut pattern_cursor = 0;
-        let mut match_index = 0;
-        while pattern_cursor < pattern.len() {
-            if pattern[pattern_cursor] == b' ' {
-                pattern_cursor += 1;
-                continue;
-            }
-
-            if pattern[pattern_cursor] == b'?' {
-                if pattern[pattern_cursor + 1] == b'?' {
-                    pattern_cursor += 1;
-                }
-                pattern_cursor += 1;
-                match_index += 1;
-                continue;
-            }
-
-            let pair = &pattern[pattern_cursor..=pattern_cursor + 1];
-            let value = hex_pair_to_u8(pair).unwrap();
-            if code[code_cursor + match_index] != value {
-                continue 'code;
-            }
-            match_index += 1;
-            pattern_cursor += 2;
-        }
-        output.push(code_cursor);
-    }
-    return output;
-}
-
-fn parse_pattern(pattern: &[u8]) -> (Vec<u8>, Vec<u8>) {
+fn parse_pattern_split(pattern: &[u8]) -> (Vec<u8>, Vec<u8>) {
     let mut wildcard_mask: Vec<u8> = Vec::new();
     let mut pattern_mask: Vec<u8> = Vec::new();
 
@@ -75,82 +38,163 @@ fn parse_pattern(pattern: &[u8]) -> (Vec<u8>, Vec<u8>) {
     return (wildcard_mask, pattern_mask);
 }
 
-pub fn scan_mask(code: &[u8], pattern: &[u8]) -> Vec<usize> {
-    let mut output = Vec::new();
-    if pattern.len() <= 0 || code.len() <= 0 {
-        return output;
-    }
-
-    let (wildcard_mask, pattern_mask) = parse_pattern(&pattern);
-
-    if pattern_mask.len() > code.len() {
-        return output;
-    }
-
-    let mut code_cursor = 0;
-    'code: while code_cursor <= code.len() - pattern_mask.len() {
-        let mut pattern_cursor = 0;
-        while pattern_cursor < pattern_mask.len() {
-            if (code[code_cursor + pattern_cursor] & wildcard_mask[pattern_cursor])
-                != pattern_mask[pattern_cursor]
-            {
-                code_cursor += 1;
-                continue 'code;
+#[cold]
+#[inline(never)]
+#[target_feature(enable = "avx2")]
+unsafe fn handle_hits_4_avx2(
+    code: &[u8],
+    wildcard_mask: &[u8],
+    pattern_mask: &[u8],
+    anchor_first: usize,
+    anchor_last: usize,
+    i: usize,
+    both_0: __m256i,
+    both_1: __m256i,
+    both_2: __m256i,
+    both_3: __m256i,
+    output: &mut Vec<usize>,
+) {
+    let masks = [
+        _mm256_movemask_epi8(both_0) as u32,
+        _mm256_movemask_epi8(both_1) as u32,
+        _mm256_movemask_epi8(both_2) as u32,
+        _mm256_movemask_epi8(both_3) as u32,
+    ];
+    for (chunk_idx, &m) in masks.iter().enumerate() {
+        let mut hits = m;
+        while hits != 0 {
+            let start = i + chunk_idx * 32 + hits.trailing_zeros() as usize;
+            let matched = (anchor_first + 1..anchor_last)
+                .all(|j| code[start + j] & wildcard_mask[j] == pattern_mask[j]);
+            if matched {
+                output.push(start);
             }
-            pattern_cursor += 1;
+            hits &= hits - 1;
         }
-        output.push(code_cursor);
-        code_cursor += 1;
     }
-
-    return output;
 }
 
-pub fn scan_sse2(code: &[u8], pattern: &[u8]) -> Vec<usize> {
+pub fn scan_avx2_double_anchor(code: &[u8], pattern: &[u8]) -> Vec<usize> {
+    assert!(is_x86_feature_detected!("avx2"));
+    return unsafe { scan_avx2_impl_double_anchor(code, pattern) };
+}
+
+#[target_feature(enable = "avx2")]
+unsafe fn scan_avx2_impl_double_anchor(code: &[u8], pattern: &[u8]) -> Vec<usize> {
     let mut output = Vec::new();
     if pattern.is_empty() || code.is_empty() {
         return output;
     }
 
-    let (wildcard_mask, pattern_mask) = parse_pattern(pattern);
+    let (wildcard_mask, pattern_mask) = parse_pattern_split(pattern);
     let pattern_len = pattern_mask.len();
     if pattern_len > code.len() {
         return output;
     }
 
     // first non wildcard byte
-    let Some(anchor) = wildcard_mask.iter().position(|&w| w != 0) else {
-        return scan_mask(code, pattern);
+    let Some(anchor_first) = wildcard_mask.iter().position(|&w| w != 0) else {
+        panic!("There is no non wildcard byte wtf are you doing?");
     };
+    let anchor_last = wildcard_mask.iter().rposition(|&w| w != 0).unwrap();
 
-    let anchor_vec = unsafe { _mm_set1_epi8(pattern_mask[anchor] as i8) };
+    let anchor_first_vec = _mm256_set1_epi8(pattern_mask[anchor_first] as i8);
+    let anchor_last_vec = _mm256_set1_epi8(pattern_mask[anchor_last] as i8);
     let last_possible_start = code.len() - pattern_len;
 
-    let verify = |start: usize| (0..pattern_len).all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i]);
+    let verify_all = |start: usize| (0..pattern_len).all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i]);
 
-    let mut i = 0;
-    while i + 16 < last_possible_start {
-        let code_block = unsafe { _mm_loadu_si128(code.as_ptr().add(i + anchor) as *const __m128i) };
-        let mut hits_vec = unsafe { _mm_movemask_epi8(_mm_cmpeq_epi8(code_block, anchor_vec)) } as u32;
+    let code_plus_first = unsafe { code.as_ptr().add(anchor_first) };
+    let code_plus_last = unsafe { code.as_ptr().add(anchor_last) };
 
-        while hits_vec != 0 {
-            let start = i + hits_vec.trailing_zeros() as usize;
-            if verify(start) {
-                output.push(start);
-            }
-            hits_vec &= hits_vec - 1;
+    let mut i: usize = 0;
+    const PREFETCH_OFFSET: usize = 2048;
+    let last_possible_prefetch: usize = code.len().saturating_sub(anchor_first.max(anchor_last) + PREFETCH_OFFSET + 128);
+    let prefetch_limit: usize = last_possible_prefetch.min(last_possible_start.saturating_sub(128));
+    while i < prefetch_limit {
+
+        unsafe {
+            _mm_prefetch::<_MM_HINT_T0>(code_plus_first.add(i + PREFETCH_OFFSET) as *const i8);
+            _mm_prefetch::<_MM_HINT_T0>(code_plus_first.add(i + PREFETCH_OFFSET + 64) as *const i8);
         }
-        i += 16;
+
+        let code_first = unsafe { code_plus_first.add(i) };
+        let code_last = unsafe { code_plus_last.add(i) };
+
+        let both_0 = _mm256_and_si256(
+            _mm256_cmpeq_epi8(unsafe { _mm256_loadu_si256(code_first as *const __m256i) }, anchor_first_vec),
+            _mm256_cmpeq_epi8(unsafe { _mm256_loadu_si256(code_last as *const __m256i) }, anchor_last_vec),
+        );
+        let both_1 = _mm256_and_si256(
+            _mm256_cmpeq_epi8(unsafe { _mm256_loadu_si256(code_first.add(32) as *const __m256i) }, anchor_first_vec),
+            _mm256_cmpeq_epi8(unsafe { _mm256_loadu_si256(code_last.add(32) as *const __m256i) }, anchor_last_vec),
+        );
+        let both_2 = _mm256_and_si256(
+            _mm256_cmpeq_epi8(unsafe { _mm256_loadu_si256(code_first.add(64) as *const __m256i) }, anchor_first_vec),
+            _mm256_cmpeq_epi8(unsafe { _mm256_loadu_si256(code_last.add(64) as *const __m256i) }, anchor_last_vec),
+        );
+        let both_3 = _mm256_and_si256(
+            _mm256_cmpeq_epi8(unsafe { _mm256_loadu_si256(code_first.add(96) as *const __m256i) }, anchor_first_vec),
+            _mm256_cmpeq_epi8(unsafe { _mm256_loadu_si256(code_last.add(96) as *const __m256i) }, anchor_last_vec),
+        );
+
+        let any = _mm256_or_si256(_mm256_or_si256(both_0, both_1), _mm256_or_si256(both_2, both_3));
+        if _mm256_movemask_epi8(any) != 0 {
+            unsafe {
+                handle_hits_4_avx2(
+                    code, &wildcard_mask, &pattern_mask,
+                    anchor_first, anchor_last, i,
+                    both_0, both_1, both_2, both_3,
+                    &mut output,
+                );
+            }
+        }
+        i += 128;
     }
 
-    // tail that doesn't fit into SSE2
+    // tail that doesn't fit into SSE2, also finish last 2KBs that won't get prefetched here
     while i <= last_possible_start {
-        if verify(i) {
+        if verify_all(i) {
             output.push(i);
         }
         i += 1;
     }
     output
+}
+
+#[cold]
+#[inline(never)]
+fn handle_hits_4_sse2(
+    code: &[u8],
+    wildcard_mask: &[u8],
+    pattern_mask: &[u8],
+    anchor_first: usize,
+    anchor_last: usize,
+    i: usize,
+    both_0: __m128i,
+    both_1: __m128i,
+    both_2: __m128i,
+    both_3: __m128i,
+    output: &mut Vec<usize>,
+) {
+    let masks = [
+        unsafe { _mm_movemask_epi8(both_0) } as u16,
+        unsafe { _mm_movemask_epi8(both_1) } as u16,
+        unsafe { _mm_movemask_epi8(both_2) } as u16,
+        unsafe { _mm_movemask_epi8(both_3) } as u16,
+    ];
+    for (chunk_idx, &m) in masks.iter().enumerate() {
+        let mut hits = m;
+        while hits != 0 {
+            let start = i + chunk_idx * 16 + hits.trailing_zeros() as usize;
+            let matched = (anchor_first + 1..anchor_last)
+                .all(|j| code[start + j] & wildcard_mask[j] == pattern_mask[j]);
+            if matched {
+                output.push(start);
+            }
+            hits &= hits - 1;
+        }
+    }
 }
 
 pub fn scan_sse2_double_anchor(code: &[u8], pattern: &[u8]) -> Vec<usize> {
@@ -159,7 +203,7 @@ pub fn scan_sse2_double_anchor(code: &[u8], pattern: &[u8]) -> Vec<usize> {
         return output;
     }
 
-    let (wildcard_mask, pattern_mask) = parse_pattern(pattern);
+    let (wildcard_mask, pattern_mask) = parse_pattern_split(pattern);
     let pattern_len = pattern_mask.len();
     if pattern_len > code.len() {
         return output;
@@ -167,235 +211,74 @@ pub fn scan_sse2_double_anchor(code: &[u8], pattern: &[u8]) -> Vec<usize> {
 
     // first non wildcard byte
     let Some(anchor_first) = wildcard_mask.iter().position(|&w| w != 0) else {
-        return scan_mask(code, pattern);
+        panic!("There is no non wildcard byte wtf are you doing?");
     };
     let anchor_last = wildcard_mask.iter().rposition(|&w| w != 0).unwrap();
 
-    let first_anchor_vec = unsafe { _mm_set1_epi8(pattern_mask[anchor_first] as i8) };
-    let last_anchor_vec = unsafe { _mm_set1_epi8(pattern_mask[anchor_last] as i8) };
+    let anchor_first_vec = unsafe { _mm_set1_epi8(pattern_mask[anchor_first] as i8) };
+    let anchor_last_vec = unsafe { _mm_set1_epi8(pattern_mask[anchor_last] as i8) };
     let last_possible_start = code.len() - pattern_len;
 
-    let verify = |start: usize| (0..pattern_len).all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i]);
+    let verify_all = |start: usize| (0..pattern_len).all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i]);
 
-    let mut i = 0;
-    while i + 16 < last_possible_start {
-        let first_code_block = unsafe { _mm_loadu_si128(code.as_ptr().add(i + anchor_first) as *const __m128i) };
-        let last_code_block = unsafe { _mm_loadu_si128(code.as_ptr().add(i + anchor_last) as *const __m128i) };
-        
-        let first_eq = unsafe { _mm_cmpeq_epi8(first_code_block, first_anchor_vec) };
-        let last_eq = unsafe { _mm_cmpeq_epi8(last_code_block, last_anchor_vec) };
-        
-        let mut hits = unsafe { _mm_movemask_epi8(_mm_and_si128(first_eq, last_eq)) } as u32;
+    let code_plus_first = unsafe { code.as_ptr().add(anchor_first) };
+    let code_plus_last = unsafe { code.as_ptr().add(anchor_last) };
 
-        while hits != 0 {
-            let start = i + hits.trailing_zeros() as usize;
-            if verify(start) {
-                output.push(start);
-            }
-            hits &= hits - 1;
+    let mut i: usize = 0;
+    const PREFETCH_OFFSET: usize = 2048;
+    let last_possible_prefetch: usize = code.len().saturating_sub(anchor_first.max(anchor_last) + PREFETCH_OFFSET + 64);
+    let prefetch_limit: usize = last_possible_prefetch.min(last_possible_start.saturating_sub(64));
+    while i < prefetch_limit {
+
+        unsafe {
+            _mm_prefetch::<_MM_HINT_T0>(code_plus_first.add(i + PREFETCH_OFFSET) as *const i8);
         }
-        i += 16;
+
+        let code_first = unsafe { code_plus_first.add(i) };
+        let code_last = unsafe { code_plus_last.add(i) };
+
+        let both_0 = unsafe { _mm_and_si128(
+            _mm_cmpeq_epi8(_mm_loadu_si128(code_first as *const __m128i), anchor_first_vec),
+            _mm_cmpeq_epi8(_mm_loadu_si128(code_last as *const __m128i), anchor_last_vec),
+        ) };
+        let both_1 = unsafe { _mm_and_si128(
+            _mm_cmpeq_epi8(_mm_loadu_si128(code_first.add(16) as *const __m128i), anchor_first_vec),
+            _mm_cmpeq_epi8(_mm_loadu_si128(code_last.add(16) as *const __m128i), anchor_last_vec),
+        ) };
+        let both_2 = unsafe { _mm_and_si128(
+            _mm_cmpeq_epi8(_mm_loadu_si128(code_first.add(32) as *const __m128i), anchor_first_vec),
+            _mm_cmpeq_epi8( _mm_loadu_si128(code_last.add(32) as *const __m128i), anchor_last_vec),
+        ) };
+        let both_3 = unsafe { _mm_and_si128(
+            _mm_cmpeq_epi8(_mm_loadu_si128(code_first.add(48) as *const __m128i), anchor_first_vec),
+            _mm_cmpeq_epi8(_mm_loadu_si128(code_last.add(48) as *const __m128i), anchor_last_vec),
+        ) };
+
+        let any = unsafe { _mm_or_si128(_mm_or_si128(both_0, both_1), _mm_or_si128(both_2, both_3)) };
+        if unsafe { _mm_movemask_epi8(any) } != 0 {
+            handle_hits_4_sse2(
+                code,
+                &wildcard_mask,
+                &pattern_mask,
+                anchor_first,
+                anchor_last,
+                i,
+                both_0,
+                both_1,
+                both_2,
+                both_3,
+                &mut output,
+            );
+        }
+        i += 64;
     }
 
-    // tail that doesn't fit into SSE2
+    // tail that doesn't fit into SSE2, also finish last 2KBs that won't get prefetched here
     while i <= last_possible_start {
-        if verify(i) {
+        if verify_all(i) {
             output.push(i);
         }
         i += 1;
     }
     output
-}
-
-pub fn scan_avx2(code: &[u8], pattern: &[u8]) -> Vec<usize> {
-    assert!(is_x86_feature_detected!("avx2"), "Your CPU doesn't support AVX2");
-    return unsafe { scan_avx2_impl(code, pattern) };
-}
-
-#[target_feature(enable = "avx2")]
-pub fn scan_avx2_impl(code: &[u8], pattern: &[u8]) -> Vec<usize> {
-    let mut output = Vec::new();
-    if pattern.is_empty() || code.is_empty() {
-        return output;
-    }
-
-    let (wildcard_mask, pattern_mask) = parse_pattern(pattern);
-    let pattern_len = pattern_mask.len();
-    if pattern_len > code.len() {
-        return output;
-    }
-
-    // first non wildcard byte
-    let Some(anchor) = wildcard_mask.iter().position(|&w| w != 0) else {
-        return scan_mask(code, pattern);
-    };
-
-    let anchor_vec = _mm256_set1_epi8(pattern_mask[anchor] as i8);
-    let last_possible_start = code.len() - pattern_len;
-
-    let verify = |start: usize| (0..pattern_len).all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i]);
-
-    let mut i = 0;
-    while i + 32 < last_possible_start {
-        let code_block = unsafe { _mm256_loadu_si256(code.as_ptr().add(i + anchor) as *const __m256i) };
-        let mut hits_vec = _mm256_movemask_epi8(_mm256_cmpeq_epi8(code_block, anchor_vec)) as u32;
-
-        while hits_vec != 0 {
-            let start = i + hits_vec.trailing_zeros() as usize;
-            if verify(start) {
-                output.push(start);
-            }
-            hits_vec &= hits_vec - 1;
-        }
-        i += 32;
-    }
-
-    // tail that doesn't fit into SSE2
-    while i <= last_possible_start {
-        if verify(i) {
-            output.push(i);
-        }
-        i += 1;
-    }
-    output
-}
-
-pub fn scan_avx2_double_anchor(code: &[u8], pattern: &[u8]) -> Vec<usize> {
-    assert!(is_x86_feature_detected!("avx2"), "Your CPU doesn't support AVX2");
-    return unsafe { scan_avx2_impl_double_anchor(code, pattern) };
-}
-
-#[target_feature(enable = "avx2")]
-pub fn scan_avx2_impl_double_anchor(code: &[u8], pattern: &[u8]) -> Vec<usize> {
-    let mut output = Vec::new();
-    if pattern.is_empty() || code.is_empty() {
-        return output;
-    }
-
-    let (wildcard_mask, pattern_mask) = parse_pattern(pattern);
-    let pattern_len = pattern_mask.len();
-    if pattern_len > code.len() {
-        return output;
-    }
-
-    // first non wildcard byte
-    let Some(anchor_first) = wildcard_mask.iter().position(|&w| w != 0) else {
-        return scan_mask(code, pattern);
-    };
-    let anchor_last = wildcard_mask.iter().rposition(|&w| w != 0).unwrap();
-
-    let anchor_first_vec = _mm256_set1_epi8(pattern_mask[anchor_first] as i8);
-    let anchor_last_vec = _mm256_set1_epi8(pattern_mask[anchor_last] as i8);
-    let last_possible_start = code.len() - pattern_len;
-
-    let verify = |start: usize| (0..pattern_len).all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i]);
-
-    let mut i = 0;
-    while i + 32 < last_possible_start {
-        let first_code_block = unsafe { _mm256_loadu_si256(code.as_ptr().add(i + anchor_first) as *const __m256i) };
-        let last_code_block = unsafe { _mm256_loadu_si256(code.as_ptr().add(i + anchor_last) as *const __m256i) };
-        
-        let first_eq = _mm256_cmpeq_epi8(first_code_block, anchor_first_vec);
-        let last_eq = _mm256_cmpeq_epi8(last_code_block, anchor_last_vec);
-        let both = _mm256_and_si256(first_eq, last_eq);
-
-        let mut hits = _mm256_movemask_epi8(both) as u32;
-
-        while hits != 0 {
-            let start = i + hits.trailing_zeros() as usize;
-            if verify(start) {
-                output.push(start);
-            }
-            hits &= hits - 1;
-        }
-        i += 32;
-    }
-
-    // tail that doesn't fit into SSE2
-    while i <= last_possible_start {
-        if verify(i) {
-            output.push(i);
-        }
-        i += 1;
-    }
-    output
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-
-        const CODE: [u8; 20] = [0x55, 0x89, 0xE5, 0x83, 0xEC, 0x10, 0x31, 0xC0, 0x90, 0x90, 0x90, 0x90, 0x90, 0xAA, 0xFF, 0xE9, 0x50, 0x89, 0xE5, 0xFF];
-
-        fn test_all(code: &[u8], signature: &str, expected: Vec<usize>) {
-            // Naive implementation
-            assert_eq!(
-                scan_naive(code, &signature.as_bytes()),
-                expected,
-                "Naive scanner failed"
-            );
-
-            assert_eq!(
-                scan_mask(code, &signature.as_bytes()),
-                expected,
-                "Pre-parsed scanner failed"
-            );
-
-            assert_eq!(
-                scan_sse2(code, &signature.as_bytes()),
-                expected,
-                "SSE2 scanner failed"
-            );
-
-            assert_eq!(
-                scan_sse2_double_anchor(code, &signature.as_bytes()),
-                expected,
-                "SSE2 scanner failed"
-            );
-
-            if is_x86_feature_detected!("avx2") {
-                assert_eq!(
-                    scan_avx2(code, &signature.as_bytes()),
-                    expected,
-                    "SSE2 scanner failed"
-                );
-            }
-
-            if is_x86_feature_detected!("avx2") {
-                assert_eq!(
-                    scan_avx2_double_anchor(code, &signature.as_bytes()),
-                    expected,
-                    "SSE2 scanner failed"
-                );
-            }
-        }
-
-        #[test]
-        fn test_exact_match() {
-            test_all(&CODE, "83 EC 10", vec![3]);
-        }
-
-        #[test]
-        fn test_wildcard_match() {
-            test_all(&CODE, "83 EC ?? 31 C0", vec![3]);
-        }
-
-        #[test]
-        fn test_no_match() {
-            test_all(&CODE, "AA BB CC", vec![]);
-        }
-
-        #[test]
-        fn test_pattern_too_large() {
-            test_all(&CODE, "AA BB CC DD EE FF AA BB CC DD", vec![]);
-        }
-
-        #[test]
-        fn test_empty_pattern() {
-            test_all(&CODE, "", vec![]);
-        }
-    }
 }
