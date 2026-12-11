@@ -282,3 +282,12 @@ pub fn scan_sse2_double_anchor(code: &[u8], pattern: &[u8]) -> Vec<usize> {
     }
     output
 }
+
+pub fn scan(code: &[u8], pattern: &str) -> Vec<usize> {
+    if is_x86_feature_detected!("avx2") {
+        return scan_avx2_double_anchor(code, pattern.as_bytes());
+    }
+    else {
+        return scan_sse2_double_anchor(code, pattern.as_bytes());
+    }
+}

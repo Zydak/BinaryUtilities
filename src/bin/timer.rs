@@ -12,7 +12,7 @@ fn main() {
     let code = std::fs::read("PUKEY.exe").expect("Failed to read the file");
 
     let offset = 0x05B00600;
-    let data_size_mb = code.len() as f32 / 1024.0 / 1024.0;
+    let data_size_mb = code.len() as f64 / 1024.0 / 1024.0;
     println!("Data size: {data_size_mb} MB");
     println!("Expected offset: {offset}");
 
@@ -132,7 +132,7 @@ fn main() {
             field_main.0,
             field_main.1,
             field_main.1 / ITERATIONS as u32,
-            data_size_mb / (field_main.1 / ITERATIONS as u32).as_millis() as f32
+            data_size_mb / ((field_main.1 / ITERATIONS as u32).as_micros() as f64 / 1e3)
         );
 
         for field in &fields {
@@ -148,10 +148,19 @@ fn main() {
             let t = Instant::now();
             let r = unsafe { read_all(black_box(&code)) };
             black_box(r);
-            best = best.min(t.elapsed().as_secs_f64());
+            best = best.min(t.elapsed().as_nanos() as f64);
         }
-        println!("MAX POSSIBLE SPEED: {:.2} ms, {:.2} GB/s", best * 1e3, code.len() as f64 / best / 1e9);
+        println!("MAX POSSIBLE SPEED: {:.2} ms, {:.2} GB/s", best / 1e6, data_size_mb / (best / 1e6));
     }
+
+    let mut best = f64::MAX;
+    for _ in 0..20 {
+        let t = Instant::now();
+        let r = scanner::scan(&code, signature);
+        black_box(r);
+        best = best.min(t.elapsed().as_nanos() as f64);
+    }
+    println!("BEST SPEED: {:.2} ms, {:.2} GB/s", best / 1e6, data_size_mb / (best / 1e6));
 }
 
 #[target_feature(enable = "avx2")]
