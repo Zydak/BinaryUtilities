@@ -10,6 +10,7 @@ use windows::Win32::System::SystemServices::{
 use windows::Win32::System::Diagnostics::Debug::IMAGE_NT_HEADERS32 as ImageNtHeaders;
 #[cfg(target_pointer_width = "64")]
 use windows::Win32::System::Diagnostics::Debug::IMAGE_NT_HEADERS64 as ImageNtHeaders;
+use windows::core::HSTRING;
 
 #[derive(Debug)]
 pub struct Section {
@@ -17,10 +18,19 @@ pub struct Section {
     pub data: &'static [u8],
 }
 
-pub fn get_text_section() -> Result<Vec<Section>, Box<dyn std::error::Error>> {
+pub fn get_text_section(
+    module_name: Option<&str>,
+) -> Result<Vec<Section>, Box<dyn std::error::Error>> {
     let mut sections_out = Vec::new();
     unsafe {
-        let base = GetModuleHandleW(None)?.0 as *const u8;
+        let base = if let Some(name) = module_name {
+            GetModuleHandleW(&HSTRING::from(name))?.0 as *const u8
+        } else {
+            GetModuleHandleW(None)?.0 as *const u8
+        };
+        if base.is_null() {
+            return Err("Invalid modue handle".into());
+        }
 
         let dos_header = &*(base as *const IMAGE_DOS_HEADER);
         if dos_header.e_magic != IMAGE_DOS_SIGNATURE || dos_header.e_lfanew < 0 {
