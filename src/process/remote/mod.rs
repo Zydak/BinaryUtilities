@@ -31,8 +31,9 @@ impl ChildProcess {
         &mut self,
         dll_path: &str,
         init_fn_name: &str,
+        argument_bytes: Option<&[u8]>,
     ) -> Result<u32, Box<dyn std::error::Error>> {
-        return self.inner.inject_at_oep(dll_path, init_fn_name);
+        return self.inner.inject_at_oep(dll_path, init_fn_name, argument_bytes);
     }
 
     pub fn wait(&mut self) -> Result<u32, Box<dyn std::error::Error>> {

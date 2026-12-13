@@ -96,6 +96,7 @@ impl ChildProcess {
         &mut self,
         dll_path: &str,
         init_fn_name: &str,
+        argument_bytes: Option<&[u8]>,
     ) -> Result<u32, Box<dyn std::error::Error>> {
         let process_handle = self.info.hProcess;
         let (_image_base, oep) = find_remote_image_base_and_oep(process_handle)?;
@@ -109,7 +110,7 @@ impl ChildProcess {
             let init_va = get_remote_fn_address(process_handle, dll_base, init_fn_name)?
                 .ok_or_else(|| format!("{init_fn_name} was not found inside {}!", dll_path))?;
 
-            init_status = call_remote_fn(process_handle, init_va, None)?;
+            init_status = call_remote_fn(process_handle, init_va, argument_bytes)?;
             Ok(())
         })?;
 
@@ -191,7 +192,7 @@ fn create_suspended_process_internal(
 
     Ok(ChildProcess {
         info: process_info,
-        output
+        output,
     })
 }
 
