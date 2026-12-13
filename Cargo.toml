@@ -1,15 +1,44 @@
+[workspace]
+members = [".", "test_dll"]
+
 [package]
 name = "bin_utils"
 version = "0.1.0"
 edition = "2024"
 
+[[bin]]
+name = "scan_timer"
+required-features = ["scanner"]
+
+[[bin]]
+name = "sections"
+required-features = ["process", "process"]
+
+[[bin]]
+name = "inject_test"
+required-features = ["process"]
+
 [dependencies]
 
+[features]
+default = ["full"]
+full = ["process", "scanner"]
+
+scanner = []
+process = ["dep:windows"]
+
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.101.0", features = [
+windows = { version = "0.101.0", optional = true, features = [
     "Win32_Foundation",
     "Win32_System_LibraryLoader",
     "Win32_System_SystemServices",
     "Win32_System_Diagnostics_Debug",
-    "Win32_System_SystemInformation"
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_Security",
+    "Win32_System_Kernel",
+    "Wdk_System_Threading",
+    "Win32_System_Memory",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Pipes"
 ] }

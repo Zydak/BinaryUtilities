@@ -9,7 +9,6 @@
     }
   },
   "inlay_hints": {
-      "enabled": true
-    }
+    "enabled": true
   }
 }

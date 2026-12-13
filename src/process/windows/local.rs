@@ -1,26 +1,21 @@
 use std::ptr;
 use std::slice;
+
 use windows::Win32::System::Diagnostics::Debug::IMAGE_SECTION_HEADER;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::SystemServices::{
     IMAGE_DOS_HEADER, IMAGE_DOS_SIGNATURE, IMAGE_NT_SIGNATURE,
 };
+use windows::core::HSTRING;
 
 #[cfg(target_pointer_width = "32")]
 use windows::Win32::System::Diagnostics::Debug::IMAGE_NT_HEADERS32 as ImageNtHeaders;
 #[cfg(target_pointer_width = "64")]
 use windows::Win32::System::Diagnostics::Debug::IMAGE_NT_HEADERS64 as ImageNtHeaders;
-use windows::core::HSTRING;
 
-#[derive(Debug)]
-pub struct Section {
-    pub name: String,
-    pub data: &'static [u8],
-}
+use crate::process::local::Section;
 
-pub fn get_text_section(
-    module_name: Option<&str>,
-) -> Result<Vec<Section>, Box<dyn std::error::Error>> {
+pub fn get_sections(module_name: Option<&str>) -> Result<Vec<Section>, Box<dyn std::error::Error>> {
     let mut sections_out = Vec::new();
     unsafe {
         let base = if let Some(name) = module_name {
@@ -71,5 +66,5 @@ pub fn get_text_section(
         }
     }
 
-    return Ok(sections_out);
+    Ok(sections_out)
 }
