@@ -5,16 +5,15 @@ fn main() {
         "/target/i686-pc-windows-gnu/debug/test_dll.dll"
     );
 
-    let _child = bin_utils::process::remote::spawn_and_trap_remote_process(
-        "GoldVeinLauncher.exe",
-        ".",
-        dll_path,
-        "mod_init",
-    )
-    .unwrap();
+    let mut child =
+        bin_utils::process::remote::create_suspended_process("GoldVeinLauncher.exe", ".").unwrap();
+
+    let init_ret = child.inject_at_oep(dll_path, "mod_init", None).unwrap();
+    if init_ret != 0 {
+        println!("INIT_MOD RETURNED NON ZERO!!!");
+    }
 
     println!("Injected!");
-    // `_child` stays alive until you press Enter, then Drop terminates it
     let _ = std::io::stdin().read_line(&mut String::new());
 }
 

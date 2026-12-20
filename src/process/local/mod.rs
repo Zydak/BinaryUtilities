@@ -1,3 +1,8 @@
+#[cfg(target_os = "linux")]
+use super::linux::local as imp;
+#[cfg(target_os = "windows")]
+use super::windows::local as imp;
+
 #[derive(Debug)]
 pub struct Section {
     pub name: String,
@@ -5,12 +10,9 @@ pub struct Section {
 }
 
 pub fn get_sections(module_name: Option<&str>) -> Result<Vec<Section>, Box<dyn std::error::Error>> {
-    #[cfg(target_os = "windows")]
-    return super::windows::local::get_sections(module_name);
+    #[cfg(target_os = "linux")]
+    unimplemented!();
 
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = module_name;
-        unimplemented!("process::local::get_sections is only implemented for Windows")
-    }
+    #[cfg(target_os = "windows")]
+    return imp::get_sections(module_name);
 }

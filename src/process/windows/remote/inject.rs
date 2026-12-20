@@ -1,6 +1,5 @@
 use std::ffi::c_void;
 use std::os::windows::ffi::OsStrExt;
-use std::path::Path;
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
 use windows::Win32::System::Diagnostics::Debug::{FlushInstructionCache, WriteProcessMemory};
@@ -255,7 +254,7 @@ pub fn call_remote_fn(
 // Returns base_address and return code of the DllMain
 pub fn remote_inject_dll(
     process: HANDLE,
-    dll_path: &Path,
+    dll_path: &str,
 ) -> Result<(usize, u32), Box<dyn std::error::Error>> {
     // ALWAYS pass an absolute path so the child does not resolve relative to its own cwd
     let abs_path = std::path::absolute(dll_path)?;
