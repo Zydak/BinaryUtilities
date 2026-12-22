@@ -6,15 +6,10 @@ use std::fs::File;
 use std::io::{self, Read};
 use std::os::windows::io::FromRawHandle;
 
-use windows::Win32::Foundation::{
-    CloseHandle, HANDLE, HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation,
-};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation};
 use windows::Win32::Security::SECURITY_ATTRIBUTES;
 use windows::Win32::System::Pipes::CreatePipe;
-use windows::Win32::System::Threading::{
-    CREATE_SUSPENDED, CreateProcessW, GetExitCodeProcess, INFINITE, PROCESS_INFORMATION,
-    STARTF_USESTDHANDLES, STARTUPINFOW, TerminateProcess, WaitForSingleObject,
-};
+use windows::Win32::System::Threading::{CREATE_SUSPENDED, CreateProcessW, GetExitCodeProcess, INFINITE, PROCESS_INFORMATION, STARTF_USESTDHANDLES, STARTUPINFOW, TerminateProcess, WaitForSingleObject};
 use windows::core::{HSTRING, PWSTR};
 
 use inject::{call_remote_fn, remote_inject_dll, trap_at_oep};
@@ -91,12 +86,7 @@ impl ChildProcess {
         Ok(exit_code)
     }
 
-    pub fn inject_at_oep(
-        &mut self,
-        dll_path: &str,
-        init_fn_name: &str,
-        argument_bytes: Option<&[u8]>,
-    ) -> Result<u32, Box<dyn std::error::Error>> {
+    pub fn inject_at_oep(&mut self, dll_path: &str, init_fn_name: &str, argument_bytes: Option<&[u8]>) -> Result<u32, Box<dyn std::error::Error>> {
         let process_handle = self.info.hProcess;
         let (_image_base, oep) = find_remote_image_base_and_oep(process_handle)?;
 
@@ -106,8 +96,7 @@ impl ChildProcess {
             if dll_return == 0 {
                 return Err(format!("Failed to inject DLL! DllMain returned {dll_return}").into());
             }
-            let init_va = get_remote_fn_address(process_handle, dll_base, init_fn_name)?
-                .ok_or_else(|| format!("{init_fn_name} was not found inside {}!", dll_path))?;
+            let init_va = get_remote_fn_address(process_handle, dll_base, init_fn_name)?.ok_or_else(|| format!("{init_fn_name} was not found inside {}!", dll_path))?;
 
             init_status = call_remote_fn(process_handle, init_va, argument_bytes)?;
             Ok(())
@@ -117,11 +106,7 @@ impl ChildProcess {
     }
 }
 
-fn create_suspended_process_internal(
-    name: &str,
-    directory: &str,
-    capture_output: bool,
-) -> Result<ChildProcess, Box<dyn std::error::Error>> {
+fn create_suspended_process_internal(name: &str, directory: &str, capture_output: bool) -> Result<ChildProcess, Box<dyn std::error::Error>> {
     let (read_pipe, write_pipe) = if capture_output {
         let mut read = HANDLE::default();
         let mut write = HANDLE::default();
@@ -131,8 +116,7 @@ fn create_suspended_process_internal(
             bInheritHandle: true.into(),
         };
         unsafe {
-            CreatePipe(&mut read, &mut write, Some(&sa), 0)
-                .map_err(|e| format!("CreatePipe failed with: {e}"))?;
+            CreatePipe(&mut read, &mut write, Some(&sa), 0).map_err(|e| format!("CreatePipe failed with: {e}"))?;
             if let Err(e) = SetHandleInformation(read, HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0)) {
                 let _ = CloseHandle(read);
                 let _ = CloseHandle(write);
@@ -189,22 +173,13 @@ fn create_suspended_process_internal(
         file: unsafe { File::from_raw_handle(read.0 as _) },
     });
 
-    Ok(ChildProcess {
-        info: process_info,
-        output,
-    })
+    Ok(ChildProcess { info: process_info, output })
 }
 
-pub fn create_suspended_process(
-    name: &str,
-    directory: &str,
-) -> Result<ChildProcess, Box<dyn std::error::Error>> {
+pub fn create_suspended_process(name: &str, directory: &str) -> Result<ChildProcess, Box<dyn std::error::Error>> {
     create_suspended_process_internal(name, directory, false)
 }
 
-pub fn create_suspended_process_with_output(
-    name: &str,
-    directory: &str,
-) -> Result<ChildProcess, Box<dyn std::error::Error>> {
+pub fn create_suspended_process_with_output(name: &str, directory: &str) -> Result<ChildProcess, Box<dyn std::error::Error>> {
     create_suspended_process_internal(name, directory, true)
 }

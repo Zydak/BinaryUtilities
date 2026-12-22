@@ -113,9 +113,7 @@ pub fn scan_mask(code: &[u8], pattern: &[u8]) -> Vec<usize> {
     'code: while code_cursor <= code.len() - pattern_mask.len() {
         let mut pattern_cursor = 0;
         while pattern_cursor < pattern_mask.len() {
-            if (code[code_cursor + pattern_cursor] & wildcard_mask[pattern_cursor])
-                != pattern_mask[pattern_cursor]
-            {
+            if (code[code_cursor + pattern_cursor] & wildcard_mask[pattern_cursor]) != pattern_mask[pattern_cursor] {
                 code_cursor += 1;
                 continue 'code;
             }
@@ -148,22 +146,14 @@ pub fn scan_sse2(code: &[u8], pattern: &[u8]) -> Vec<usize> {
     let anchor_vec = unsafe { _mm_set1_epi8(pattern_bytes[anchor] as i8) };
     let last_possible_start = code.len() - pattern_len;
 
-    let verify_rest = |start: usize| {
-        (anchor + 1..pattern_len)
-            .all(|i| pattern_bytes[i] == 0xFF + 1 || code[start + i] == pattern_bytes[i] as u8)
-    };
+    let verify_rest = |start: usize| (anchor + 1..pattern_len).all(|i| pattern_bytes[i] == 0xFF + 1 || code[start + i] == pattern_bytes[i] as u8);
 
-    let verify_full = |start: usize| {
-        (0..pattern_len)
-            .all(|i| pattern_bytes[i] == 0xFF + 1 || code[start + i] == pattern_bytes[i] as u8)
-    };
+    let verify_full = |start: usize| (0..pattern_len).all(|i| pattern_bytes[i] == 0xFF + 1 || code[start + i] == pattern_bytes[i] as u8);
 
     let mut i = 0;
     while i + 16 < last_possible_start {
-        let code_block =
-            unsafe { _mm_loadu_si128(code.as_ptr().add(i + anchor) as *const __m128i) };
-        let mut hits_vec =
-            unsafe { _mm_movemask_epi8(_mm_cmpeq_epi8(code_block, anchor_vec)) } as u32;
+        let code_block = unsafe { _mm_loadu_si128(code.as_ptr().add(i + anchor) as *const __m128i) };
+        let mut hits_vec = unsafe { _mm_movemask_epi8(_mm_cmpeq_epi8(code_block, anchor_vec)) } as u32;
 
         while hits_vec != 0 {
             let start = i + hits_vec.trailing_zeros() as usize;
@@ -207,20 +197,13 @@ pub fn scan_sse2_double_anchor(code: &[u8], pattern: &[u8]) -> Vec<usize> {
     let last_anchor_vec = unsafe { _mm_set1_epi8(pattern_mask[anchor_last] as i8) };
     let last_possible_start = code.len() - pattern_len;
 
-    let verify_rest = |start: usize| {
-        (anchor_first + 1..anchor_last)
-            .all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i])
-    };
-    let verify_all = |start: usize| {
-        (0..pattern_len).all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i])
-    };
+    let verify_rest = |start: usize| (anchor_first + 1..anchor_last).all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i]);
+    let verify_all = |start: usize| (0..pattern_len).all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i]);
 
     let mut i = 0;
     while i + 16 < last_possible_start {
-        let first_code_block =
-            unsafe { _mm_loadu_si128(code.as_ptr().add(i + anchor_first) as *const __m128i) };
-        let last_code_block =
-            unsafe { _mm_loadu_si128(code.as_ptr().add(i + anchor_last) as *const __m128i) };
+        let first_code_block = unsafe { _mm_loadu_si128(code.as_ptr().add(i + anchor_first) as *const __m128i) };
+        let last_code_block = unsafe { _mm_loadu_si128(code.as_ptr().add(i + anchor_last) as *const __m128i) };
 
         let first_eq = unsafe { _mm_cmpeq_epi8(first_code_block, first_anchor_vec) };
         let last_eq = unsafe { _mm_cmpeq_epi8(last_code_block, last_anchor_vec) };
@@ -248,10 +231,7 @@ pub fn scan_sse2_double_anchor(code: &[u8], pattern: &[u8]) -> Vec<usize> {
 }
 
 pub fn scan_avx2(code: &[u8], pattern: &[u8]) -> Vec<usize> {
-    assert!(
-        is_x86_feature_detected!("avx2"),
-        "Your CPU doesn't support AVX2"
-    );
+    assert!(is_x86_feature_detected!("avx2"), "Your CPU doesn't support AVX2");
     return unsafe { scan_avx2_impl(code, pattern) };
 }
 
@@ -276,17 +256,12 @@ pub fn scan_avx2_impl(code: &[u8], pattern: &[u8]) -> Vec<usize> {
     let anchor_vec = _mm256_set1_epi8(pattern_mask[anchor] as i8);
     let last_possible_start = code.len() - pattern_len;
 
-    let verify_rest = |start: usize| {
-        (anchor + 1..pattern_len).all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i])
-    };
-    let verify_all = |start: usize| {
-        (0..pattern_len).all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i])
-    };
+    let verify_rest = |start: usize| (anchor + 1..pattern_len).all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i]);
+    let verify_all = |start: usize| (0..pattern_len).all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i]);
 
     let mut i = 0;
     while i + 32 < last_possible_start {
-        let code_block =
-            unsafe { _mm256_loadu_si256(code.as_ptr().add(i + anchor) as *const __m256i) };
+        let code_block = unsafe { _mm256_loadu_si256(code.as_ptr().add(i + anchor) as *const __m256i) };
         let mut hits_vec = _mm256_movemask_epi8(_mm256_cmpeq_epi8(code_block, anchor_vec)) as u32;
 
         while hits_vec != 0 {
@@ -310,10 +285,7 @@ pub fn scan_avx2_impl(code: &[u8], pattern: &[u8]) -> Vec<usize> {
 }
 
 pub fn scan_avx2_double_anchor(code: &[u8], pattern: &[u8]) -> Vec<usize> {
-    assert!(
-        is_x86_feature_detected!("avx2"),
-        "Your CPU doesn't support AVX2"
-    );
+    assert!(is_x86_feature_detected!("avx2"), "Your CPU doesn't support AVX2");
     return unsafe { scan_avx2_impl_double_anchor(code, pattern) };
 }
 
@@ -340,20 +312,13 @@ pub fn scan_avx2_impl_double_anchor(code: &[u8], pattern: &[u8]) -> Vec<usize> {
     let anchor_last_vec = _mm256_set1_epi8(pattern_mask[anchor_last] as i8);
     let last_possible_start = code.len() - pattern_len;
 
-    let verify_rest = |start: usize| {
-        (anchor_first + 1..anchor_last)
-            .all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i])
-    };
-    let verify_all = |start: usize| {
-        (0..pattern_len).all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i])
-    };
+    let verify_rest = |start: usize| (anchor_first + 1..anchor_last).all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i]);
+    let verify_all = |start: usize| (0..pattern_len).all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i]);
 
     let mut i = 0;
     while i + 32 < last_possible_start {
-        let first_code_block =
-            unsafe { _mm256_loadu_si256(code.as_ptr().add(i + anchor_first) as *const __m256i) };
-        let last_code_block =
-            unsafe { _mm256_loadu_si256(code.as_ptr().add(i + anchor_last) as *const __m256i) };
+        let first_code_block = unsafe { _mm256_loadu_si256(code.as_ptr().add(i + anchor_first) as *const __m256i) };
+        let last_code_block = unsafe { _mm256_loadu_si256(code.as_ptr().add(i + anchor_last) as *const __m256i) };
 
         let first_eq = _mm256_cmpeq_epi8(first_code_block, anchor_first_vec);
         let last_eq = _mm256_cmpeq_epi8(last_code_block, anchor_last_vec);
@@ -388,51 +353,24 @@ mod tests {
     mod tests {
         use super::*;
 
-        const CODE: [u8; 20] = [
-            0x55, 0x89, 0xE5, 0x83, 0xEC, 0x10, 0x31, 0xC0, 0x90, 0x90, 0x90, 0x90, 0x90, 0xAA,
-            0xFF, 0xE9, 0x50, 0x89, 0xE5, 0xFF,
-        ];
+        const CODE: [u8; 20] = [0x55, 0x89, 0xE5, 0x83, 0xEC, 0x10, 0x31, 0xC0, 0x90, 0x90, 0x90, 0x90, 0x90, 0xAA, 0xFF, 0xE9, 0x50, 0x89, 0xE5, 0xFF];
 
         fn test_all(code: &[u8], signature: &str, expected: Vec<usize>) {
             // Naive implementation
-            assert_eq!(
-                scan_naive(code, &signature.as_bytes()),
-                expected,
-                "Naive scanner failed"
-            );
+            assert_eq!(scan_naive(code, &signature.as_bytes()), expected, "Naive scanner failed");
 
-            assert_eq!(
-                scan_mask(code, &signature.as_bytes()),
-                expected,
-                "Pre-parsed scanner failed"
-            );
+            assert_eq!(scan_mask(code, &signature.as_bytes()), expected, "Pre-parsed scanner failed");
 
-            assert_eq!(
-                scan_sse2(code, &signature.as_bytes()),
-                expected,
-                "SSE2 scanner failed"
-            );
+            assert_eq!(scan_sse2(code, &signature.as_bytes()), expected, "SSE2 scanner failed");
 
-            assert_eq!(
-                scan_sse2_double_anchor(code, &signature.as_bytes()),
-                expected,
-                "SSE2 scanner failed"
-            );
+            assert_eq!(scan_sse2_double_anchor(code, &signature.as_bytes()), expected, "SSE2 scanner failed");
 
             if is_x86_feature_detected!("avx2") {
-                assert_eq!(
-                    scan_avx2(code, &signature.as_bytes()),
-                    expected,
-                    "SSE2 scanner failed"
-                );
+                assert_eq!(scan_avx2(code, &signature.as_bytes()), expected, "SSE2 scanner failed");
             }
 
             if is_x86_feature_detected!("avx2") {
-                assert_eq!(
-                    scan_avx2_double_anchor(code, &signature.as_bytes()),
-                    expected,
-                    "SSE2 scanner failed"
-                );
+                assert_eq!(scan_avx2_double_anchor(code, &signature.as_bytes()), expected, "SSE2 scanner failed");
             }
         }
 

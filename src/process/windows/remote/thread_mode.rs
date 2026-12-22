@@ -7,9 +7,7 @@ use windows::Win32::System::Diagnostics::Debug::{CONTEXT, GetThreadContext};
 use windows::Win32::System::Threading::*;
 
 #[cfg(target_arch = "x86_64")]
-use windows::Win32::System::Diagnostics::Debug::{
-    CONTEXT_CONTROL_AMD64, WOW64_CONTEXT, WOW64_CONTEXT_CONTROL, Wow64GetThreadContext,
-};
+use windows::Win32::System::Diagnostics::Debug::{CONTEXT_CONTROL_AMD64, WOW64_CONTEXT, WOW64_CONTEXT_CONTROL, Wow64GetThreadContext};
 #[cfg(target_arch = "x86_64")]
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 #[cfg(target_arch = "x86_64")]
@@ -43,10 +41,7 @@ fn resolve_wow64_suspend_thread() -> Option<Wow64SuspendThreadFn> {
     *FN.get_or_init(|| unsafe {
         let k32 = GetModuleHandleW(w!("kernel32.dll")).ok()?;
         let proc = GetProcAddress(k32, s!("Wow64SuspendThread"))?;
-        Some(std::mem::transmute::<
-            unsafe extern "system" fn() -> isize,
-            Wow64SuspendThreadFn,
-        >(proc))
+        Some(std::mem::transmute::<unsafe extern "system" fn() -> isize, Wow64SuspendThreadFn>(proc))
     })
 }
 
@@ -55,13 +50,8 @@ impl ThreadMode {
         #[cfg(target_arch = "x86_64")]
         {
             let mut is_wow64 = Default::default();
-            unsafe { IsWow64Process(process, &mut is_wow64) }
-                .map_err(|e| format!("IsWow64Process failed: {e}"))?;
-            Ok(if is_wow64.as_bool() {
-                Self::Wow64
-            } else {
-                Self::Native
-            })
+            unsafe { IsWow64Process(process, &mut is_wow64) }.map_err(|e| format!("IsWow64Process failed: {e}"))?;
+            Ok(if is_wow64.as_bool() { Self::Wow64 } else { Self::Native })
         }
 
         #[cfg(target_arch = "x86")]
@@ -81,9 +71,7 @@ impl ThreadMode {
             },
         };
         if prev == u32::MAX {
-            return Err(
-                format!("SuspendThread failed: {}", std::io::Error::last_os_error()).into(),
-            );
+            return Err(format!("SuspendThread failed: {}", std::io::Error::last_os_error()).into());
         }
         Ok(())
     }
@@ -94,15 +82,13 @@ impl ThreadMode {
             Self::Wow64 => {
                 let mut ctx: WOW64_CONTEXT = unsafe { zeroed() };
                 ctx.ContextFlags = WOW64_CONTEXT_CONTROL;
-                unsafe { Wow64GetThreadContext(thread, &mut ctx) }
-                    .map_err(|e| format!("Wow64GetThreadContext failed: {e}"))?;
+                unsafe { Wow64GetThreadContext(thread, &mut ctx) }.map_err(|e| format!("Wow64GetThreadContext failed: {e}"))?;
                 Ok(ctx.Eip as usize)
             }
             Self::Native => {
                 let mut ctx = AlignedContext(unsafe { zeroed() });
                 ctx.0.ContextFlags = CONTEXT_CONTROL_AMD64;
-                unsafe { GetThreadContext(thread, &mut ctx.0) }
-                    .map_err(|e| format!("GetThreadContext failed: {e}"))?;
+                unsafe { GetThreadContext(thread, &mut ctx.0) }.map_err(|e| format!("GetThreadContext failed: {e}"))?;
                 Ok(ctx.0.Rip as usize)
             }
         }
@@ -111,8 +97,7 @@ impl ThreadMode {
         {
             let mut ctx: CONTEXT = unsafe { zeroed() };
             ctx.ContextFlags = CONTEXT_CONTROL_X86;
-            unsafe { GetThreadContext(thread, &mut ctx) }
-                .map_err(|e| format!("GetThreadContext failed: {e}"))?;
+            unsafe { GetThreadContext(thread, &mut ctx) }.map_err(|e| format!("GetThreadContext failed: {e}"))?;
             Ok(ctx.Eip as usize)
         }
     }

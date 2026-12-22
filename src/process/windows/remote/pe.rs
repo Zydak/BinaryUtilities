@@ -4,13 +4,8 @@ use std::ffi::c_void;
 use windows::Wdk::System::Threading::ProcessWow64Information;
 use windows::Wdk::System::Threading::{NtQueryInformationProcess, ProcessBasicInformation};
 use windows::Win32::Foundation::HANDLE;
-use windows::Win32::System::Diagnostics::Debug::{
-    IMAGE_DIRECTORY_ENTRY_EXPORT, IMAGE_FILE_HEADER, IMAGE_NT_HEADERS32, IMAGE_NT_HEADERS64,
-    IMAGE_NT_OPTIONAL_HDR32_MAGIC, IMAGE_NT_OPTIONAL_HDR64_MAGIC, IMAGE_OPTIONAL_HEADER_MAGIC,
-};
-use windows::Win32::System::SystemServices::{
-    IMAGE_DOS_HEADER, IMAGE_DOS_SIGNATURE, IMAGE_EXPORT_DIRECTORY, IMAGE_NT_SIGNATURE,
-};
+use windows::Win32::System::Diagnostics::Debug::{IMAGE_DIRECTORY_ENTRY_EXPORT, IMAGE_FILE_HEADER, IMAGE_NT_HEADERS32, IMAGE_NT_HEADERS64, IMAGE_NT_OPTIONAL_HDR32_MAGIC, IMAGE_NT_OPTIONAL_HDR64_MAGIC, IMAGE_OPTIONAL_HEADER_MAGIC};
+use windows::Win32::System::SystemServices::{IMAGE_DOS_HEADER, IMAGE_DOS_SIGNATURE, IMAGE_EXPORT_DIRECTORY, IMAGE_NT_SIGNATURE};
 use windows::Win32::System::Threading::PROCESS_BASIC_INFORMATION;
 
 use super::memory::{read_remote, read_remote_cstr, read_remote_utf16};
@@ -26,10 +21,7 @@ pub enum PeBitness {
     Bit64(IMAGE_NT_HEADERS64),
 }
 
-pub fn read_remote_nt_headers(
-    process: HANDLE,
-    image_base: usize,
-) -> Result<PeBitness, Box<dyn std::error::Error>> {
+pub fn read_remote_nt_headers(process: HANDLE, image_base: usize) -> Result<PeBitness, Box<dyn std::error::Error>> {
     let dos: IMAGE_DOS_HEADER = read_remote(process, image_base)?;
     if dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew < 0 {
         return Err("Invlaid Dos Signature".into());
@@ -61,9 +53,7 @@ pub fn read_remote_nt_headers(
     }
 }
 
-pub fn find_remote_image_base_and_oep(
-    process: HANDLE,
-) -> Result<(usize, usize), Box<dyn std::error::Error>> {
+pub fn find_remote_image_base_and_oep(process: HANDLE) -> Result<(usize, usize), Box<dyn std::error::Error>> {
     let mut pbi = PROCESS_BASIC_INFORMATION::default();
     let mut return_len = 0u32;
 
@@ -95,20 +85,12 @@ pub fn find_remote_image_base_and_oep(
     Ok((image_base, oep))
 }
 
-pub fn get_remote_fn_address(
-    process: HANDLE,
-    dll_base: usize,
-    export_name: &str,
-) -> Result<Option<usize>, Box<dyn std::error::Error>> {
+pub fn get_remote_fn_address(process: HANDLE, dll_base: usize, export_name: &str) -> Result<Option<usize>, Box<dyn std::error::Error>> {
     let nt = read_remote_nt_headers(process, dll_base)?;
 
     let export_dir_entry = match nt {
-        PeBitness::Bit32(h) => {
-            h.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT.0 as usize]
-        }
-        PeBitness::Bit64(h) => {
-            h.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT.0 as usize]
-        }
+        PeBitness::Bit32(h) => h.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT.0 as usize],
+        PeBitness::Bit64(h) => h.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT.0 as usize],
     };
 
     if export_dir_entry.VirtualAddress == 0 || export_dir_entry.Size == 0 {
@@ -133,10 +115,7 @@ pub fn get_remote_fn_address(
 
             // Guard against forwarded exports
             if fn_rva >= export_rva && fn_rva < export_end {
-                return Err(format!(
-                    "Export '{export_name}' is forwarded and not directly callable"
-                )
-                .into());
+                return Err(format!("Export '{export_name}' is forwarded and not directly callable").into());
             }
 
             return Ok(Some(dll_base + fn_rva as usize));
@@ -181,14 +160,7 @@ fn query_peb_wow64(process: HANDLE) -> Result<usize, Box<dyn std::error::Error>>
     let mut return_len = 0u32;
 
     unsafe {
-        NtQueryInformationProcess(
-            process,
-            ProcessWow64Information,
-            (&mut wow64_peb as *mut usize).cast::<c_void>(),
-            size_of::<usize>() as u32,
-            &mut return_len,
-        )
-        .ok()?;
+        NtQueryInformationProcess(process, ProcessWow64Information, (&mut wow64_peb as *mut usize).cast::<c_void>(), size_of::<usize>() as u32, &mut return_len).ok()?;
     }
 
     if wow64_peb == 0 {
@@ -199,22 +171,18 @@ fn query_peb_wow64(process: HANDLE) -> Result<usize, Box<dyn std::error::Error>>
 
 // Of course we could use CreateToolhelp32Snapshot to find this like a normal person, but of course wine doesn't handle that function when
 // it's called from x64 binary for x86 target. So we have to walk this shit manually
-pub fn find_remote_module_base(
-    process: HANDLE,
-    dll_name: &str,
-) -> Result<Option<usize>, Box<dyn std::error::Error>> {
+pub fn find_remote_module_base(process: HANDLE, dll_name: &str) -> Result<Option<usize>, Box<dyn std::error::Error>> {
     let (peb_addr, is_64bit) = match ThreadMode::detect(process)? {
         #[cfg(target_arch = "x86_64")]
         ThreadMode::Wow64 => (query_peb_wow64(process)?, false),
         ThreadMode::Native => (query_peb_basic(process)?, cfg!(target_arch = "x86_64")),
     };
 
-    let (ldr_offset, in_mem_list_offset, in_mem_links_offset, dll_base_offset, base_name_offset) =
-        if is_64bit {
-            (0x18usize, 0x20usize, 0x10usize, 0x30usize, 0x58usize)
-        } else {
-            (0x0Cusize, 0x14usize, 0x08usize, 0x18usize, 0x2Cusize)
-        };
+    let (ldr_offset, in_mem_list_offset, in_mem_links_offset, dll_base_offset, base_name_offset) = if is_64bit {
+        (0x18usize, 0x20usize, 0x10usize, 0x30usize, 0x58usize)
+    } else {
+        (0x0Cusize, 0x14usize, 0x08usize, 0x18usize, 0x2Cusize)
+    };
     let unicode_buf_offset = if is_64bit { 8usize } else { 4usize };
 
     let ldr_addr = read_remote_ptr(process, peb_addr + ldr_offset, is_64bit)?;
@@ -233,11 +201,7 @@ pub fn find_remote_module_base(
         let entry_addr = link - in_mem_links_offset;
         let dll_base = read_remote_ptr(process, entry_addr + dll_base_offset, is_64bit)?;
         let name_len = read_remote::<u16>(process, entry_addr + base_name_offset)? as usize;
-        let name_buf = read_remote_ptr(
-            process,
-            entry_addr + base_name_offset + unicode_buf_offset,
-            is_64bit,
-        )?;
+        let name_buf = read_remote_ptr(process, entry_addr + base_name_offset + unicode_buf_offset, is_64bit)?;
 
         if dll_base != 0 && name_len > 0 && name_buf != 0 {
             let name = read_remote_utf16(process, name_buf, name_len)?;

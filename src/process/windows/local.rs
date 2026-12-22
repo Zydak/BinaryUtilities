@@ -3,9 +3,7 @@ use std::slice;
 
 use windows::Win32::System::Diagnostics::Debug::IMAGE_SECTION_HEADER;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::SystemServices::{
-    IMAGE_DOS_HEADER, IMAGE_DOS_SIGNATURE, IMAGE_NT_SIGNATURE,
-};
+use windows::Win32::System::SystemServices::{IMAGE_DOS_HEADER, IMAGE_DOS_SIGNATURE, IMAGE_NT_SIGNATURE};
 use windows::core::HSTRING;
 
 #[cfg(target_pointer_width = "32")]
@@ -40,10 +38,7 @@ pub fn get_sections(module_name: Option<&str>) -> Result<Vec<Section>, Box<dyn s
         let section_count = nt_headers.FileHeader.NumberOfSections as usize;
         let optional_header_size = nt_headers.FileHeader.SizeOfOptionalHeader as usize;
 
-        let first_section = ptr::addr_of!(nt_headers.OptionalHeader)
-            .cast::<u8>()
-            .add(optional_header_size)
-            .cast::<IMAGE_SECTION_HEADER>();
+        let first_section = ptr::addr_of!(nt_headers.OptionalHeader).cast::<u8>().add(optional_header_size).cast::<IMAGE_SECTION_HEADER>();
 
         let sections = slice::from_raw_parts(first_section, section_count);
 
@@ -59,10 +54,7 @@ pub fn get_sections(module_name: Option<&str>) -> Result<Vec<Section>, Box<dyn s
             let section_va = base.add(section.VirtualAddress as usize);
             let section_data = slice::from_raw_parts(section_va, section_size);
 
-            sections_out.push(Section {
-                name: section_name,
-                data: section_data,
-            });
+            sections_out.push(Section { name: section_name, data: section_data });
         }
     }
 

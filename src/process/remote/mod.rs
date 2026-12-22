@@ -31,25 +31,15 @@ impl ChildProcess {
         unimplemented!();
 
         #[cfg(target_os = "windows")]
-        return self
-            .inner
-            .take_output()
-            .map(|inner| ProcessOutput { inner });
+        return self.inner.take_output().map(|inner| ProcessOutput { inner });
     }
 
-    pub fn inject_at_oep(
-        &mut self,
-        dll_path: &str,
-        init_fn_name: &str,
-        argument_bytes: Option<&[u8]>,
-    ) -> Result<u32, Box<dyn std::error::Error>> {
+    pub fn inject_at_oep(&mut self, dll_path: &str, init_fn_name: &str, argument_bytes: Option<&[u8]>) -> Result<u32, Box<dyn std::error::Error>> {
         #[cfg(target_os = "linux")]
         unimplemented!();
 
         #[cfg(target_os = "windows")]
-        return self
-            .inner
-            .inject_at_oep(dll_path, init_fn_name, argument_bytes);
+        return self.inner.inject_at_oep(dll_path, init_fn_name, argument_bytes);
     }
 
     pub fn wait(&mut self) -> Result<u32, Box<dyn std::error::Error>> {
@@ -69,10 +59,7 @@ impl ChildProcess {
     }
 }
 
-pub fn create_suspended_process(
-    name: &str,
-    directory: &str,
-) -> Result<ChildProcess, Box<dyn std::error::Error>> {
+pub fn create_suspended_process(name: &str, directory: &str) -> Result<ChildProcess, Box<dyn std::error::Error>> {
     #[cfg(target_os = "linux")]
     unimplemented!();
 
@@ -83,10 +70,7 @@ pub fn create_suspended_process(
     }
 }
 
-pub fn create_suspended_process_with_output(
-    name: &str,
-    directory: &str,
-) -> Result<ChildProcess, Box<dyn std::error::Error>> {
+pub fn create_suspended_process_with_output(name: &str, directory: &str) -> Result<ChildProcess, Box<dyn std::error::Error>> {
     #[cfg(target_os = "linux")]
     unimplemented!();
 
