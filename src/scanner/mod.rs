@@ -44,13 +44,31 @@ fn parse_pattern_split(pattern: &[u8]) -> (Vec<u8>, Vec<u8>) {
 #[cold]
 #[inline(never)]
 #[target_feature(enable = "avx2")]
-unsafe fn handle_hits_4_avx2(code: &[u8], wildcard_mask: &[u8], pattern_mask: &[u8], anchor_first: usize, anchor_last: usize, i: usize, both_0: __m256i, both_1: __m256i, both_2: __m256i, both_3: __m256i, output: &mut Vec<usize>) {
-    let masks = [_mm256_movemask_epi8(both_0) as u32, _mm256_movemask_epi8(both_1) as u32, _mm256_movemask_epi8(both_2) as u32, _mm256_movemask_epi8(both_3) as u32];
+unsafe fn handle_hits_4_avx2(
+    code: &[u8],
+    wildcard_mask: &[u8],
+    pattern_mask: &[u8],
+    anchor_first: usize,
+    anchor_last: usize,
+    i: usize,
+    both_0: __m256i,
+    both_1: __m256i,
+    both_2: __m256i,
+    both_3: __m256i,
+    output: &mut Vec<usize>,
+) {
+    let masks = [
+        _mm256_movemask_epi8(both_0) as u32,
+        _mm256_movemask_epi8(both_1) as u32,
+        _mm256_movemask_epi8(both_2) as u32,
+        _mm256_movemask_epi8(both_3) as u32,
+    ];
     for (chunk_idx, &m) in masks.iter().enumerate() {
         let mut hits = m;
         while hits != 0 {
             let start = i + chunk_idx * 32 + hits.trailing_zeros() as usize;
-            let matched = (anchor_first + 1..anchor_last).all(|j| code[start + j] & wildcard_mask[j] == pattern_mask[j]);
+            let matched = (anchor_first + 1..anchor_last)
+                .all(|j| code[start + j] & wildcard_mask[j] == pattern_mask[j]);
             if matched {
                 output.push(start);
             }
@@ -87,14 +105,17 @@ unsafe fn scan_avx2_impl_double_anchor(code: &[u8], pattern: &[u8]) -> Vec<usize
     let anchor_last_vec = _mm256_set1_epi8(pattern_mask[anchor_last] as i8);
     let last_possible_start = code.len() - pattern_len;
 
-    let verify_all = |start: usize| (0..pattern_len).all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i]);
+    let verify_all = |start: usize| {
+        (0..pattern_len).all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i])
+    };
 
     let code_plus_first = unsafe { code.as_ptr().add(anchor_first) };
     let code_plus_last = unsafe { code.as_ptr().add(anchor_last) };
 
     let mut i: usize = 0;
     const PREFETCH_OFFSET: usize = 2048;
-    let last_possible_prefetch: usize = code.len().saturating_sub(anchor_first.max(anchor_last) + PREFETCH_OFFSET + 128);
+    let last_possible_prefetch: usize =
+        code.len().saturating_sub(anchor_first.max(anchor_last) + PREFETCH_OFFSET + 128);
     let prefetch_limit: usize = last_possible_prefetch.min(last_possible_start.saturating_sub(128));
     while i < prefetch_limit {
         unsafe {
@@ -106,26 +127,62 @@ unsafe fn scan_avx2_impl_double_anchor(code: &[u8], pattern: &[u8]) -> Vec<usize
         let code_last = unsafe { code_plus_last.add(i) };
 
         let both_0 = _mm256_and_si256(
-            _mm256_cmpeq_epi8(unsafe { _mm256_loadu_si256(code_first as *const __m256i) }, anchor_first_vec),
-            _mm256_cmpeq_epi8(unsafe { _mm256_loadu_si256(code_last as *const __m256i) }, anchor_last_vec),
+            _mm256_cmpeq_epi8(
+                unsafe { _mm256_loadu_si256(code_first as *const __m256i) },
+                anchor_first_vec,
+            ),
+            _mm256_cmpeq_epi8(
+                unsafe { _mm256_loadu_si256(code_last as *const __m256i) },
+                anchor_last_vec,
+            ),
         );
         let both_1 = _mm256_and_si256(
-            _mm256_cmpeq_epi8(unsafe { _mm256_loadu_si256(code_first.add(32) as *const __m256i) }, anchor_first_vec),
-            _mm256_cmpeq_epi8(unsafe { _mm256_loadu_si256(code_last.add(32) as *const __m256i) }, anchor_last_vec),
+            _mm256_cmpeq_epi8(
+                unsafe { _mm256_loadu_si256(code_first.add(32) as *const __m256i) },
+                anchor_first_vec,
+            ),
+            _mm256_cmpeq_epi8(
+                unsafe { _mm256_loadu_si256(code_last.add(32) as *const __m256i) },
+                anchor_last_vec,
+            ),
         );
         let both_2 = _mm256_and_si256(
-            _mm256_cmpeq_epi8(unsafe { _mm256_loadu_si256(code_first.add(64) as *const __m256i) }, anchor_first_vec),
-            _mm256_cmpeq_epi8(unsafe { _mm256_loadu_si256(code_last.add(64) as *const __m256i) }, anchor_last_vec),
+            _mm256_cmpeq_epi8(
+                unsafe { _mm256_loadu_si256(code_first.add(64) as *const __m256i) },
+                anchor_first_vec,
+            ),
+            _mm256_cmpeq_epi8(
+                unsafe { _mm256_loadu_si256(code_last.add(64) as *const __m256i) },
+                anchor_last_vec,
+            ),
         );
         let both_3 = _mm256_and_si256(
-            _mm256_cmpeq_epi8(unsafe { _mm256_loadu_si256(code_first.add(96) as *const __m256i) }, anchor_first_vec),
-            _mm256_cmpeq_epi8(unsafe { _mm256_loadu_si256(code_last.add(96) as *const __m256i) }, anchor_last_vec),
+            _mm256_cmpeq_epi8(
+                unsafe { _mm256_loadu_si256(code_first.add(96) as *const __m256i) },
+                anchor_first_vec,
+            ),
+            _mm256_cmpeq_epi8(
+                unsafe { _mm256_loadu_si256(code_last.add(96) as *const __m256i) },
+                anchor_last_vec,
+            ),
         );
 
         let any = _mm256_or_si256(_mm256_or_si256(both_0, both_1), _mm256_or_si256(both_2, both_3));
         if _mm256_movemask_epi8(any) != 0 {
             unsafe {
-                handle_hits_4_avx2(code, &wildcard_mask, &pattern_mask, anchor_first, anchor_last, i, both_0, both_1, both_2, both_3, &mut output);
+                handle_hits_4_avx2(
+                    code,
+                    &wildcard_mask,
+                    &pattern_mask,
+                    anchor_first,
+                    anchor_last,
+                    i,
+                    both_0,
+                    both_1,
+                    both_2,
+                    both_3,
+                    &mut output,
+                );
             }
         }
         i += 128;
@@ -143,7 +200,19 @@ unsafe fn scan_avx2_impl_double_anchor(code: &[u8], pattern: &[u8]) -> Vec<usize
 
 #[cold]
 #[inline(never)]
-fn handle_hits_4_sse2(code: &[u8], wildcard_mask: &[u8], pattern_mask: &[u8], anchor_first: usize, anchor_last: usize, i: usize, both_0: __m128i, both_1: __m128i, both_2: __m128i, both_3: __m128i, output: &mut Vec<usize>) {
+fn handle_hits_4_sse2(
+    code: &[u8],
+    wildcard_mask: &[u8],
+    pattern_mask: &[u8],
+    anchor_first: usize,
+    anchor_last: usize,
+    i: usize,
+    both_0: __m128i,
+    both_1: __m128i,
+    both_2: __m128i,
+    both_3: __m128i,
+    output: &mut Vec<usize>,
+) {
     let masks = [
         unsafe { _mm_movemask_epi8(both_0) } as u16,
         unsafe { _mm_movemask_epi8(both_1) } as u16,
@@ -154,7 +223,8 @@ fn handle_hits_4_sse2(code: &[u8], wildcard_mask: &[u8], pattern_mask: &[u8], an
         let mut hits = m;
         while hits != 0 {
             let start = i + chunk_idx * 16 + hits.trailing_zeros() as usize;
-            let matched = (anchor_first + 1..anchor_last).all(|j| code[start + j] & wildcard_mask[j] == pattern_mask[j]);
+            let matched = (anchor_first + 1..anchor_last)
+                .all(|j| code[start + j] & wildcard_mask[j] == pattern_mask[j]);
             if matched {
                 output.push(start);
             }
@@ -185,14 +255,17 @@ pub fn scan_sse2_double_anchor(code: &[u8], pattern: &[u8]) -> Vec<usize> {
     let anchor_last_vec = unsafe { _mm_set1_epi8(pattern_mask[anchor_last] as i8) };
     let last_possible_start = code.len() - pattern_len;
 
-    let verify_all = |start: usize| (0..pattern_len).all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i]);
+    let verify_all = |start: usize| {
+        (0..pattern_len).all(|i| code[start + i] & wildcard_mask[i] == pattern_mask[i])
+    };
 
     let code_plus_first = unsafe { code.as_ptr().add(anchor_first) };
     let code_plus_last = unsafe { code.as_ptr().add(anchor_last) };
 
     let mut i: usize = 0;
     const PREFETCH_OFFSET: usize = 2048;
-    let last_possible_prefetch: usize = code.len().saturating_sub(anchor_first.max(anchor_last) + PREFETCH_OFFSET + 64);
+    let last_possible_prefetch: usize =
+        code.len().saturating_sub(anchor_first.max(anchor_last) + PREFETCH_OFFSET + 64);
     let prefetch_limit: usize = last_possible_prefetch.min(last_possible_start.saturating_sub(64));
     while i < prefetch_limit {
         unsafe {
@@ -210,26 +283,57 @@ pub fn scan_sse2_double_anchor(code: &[u8], pattern: &[u8]) -> Vec<usize> {
         };
         let both_1 = unsafe {
             _mm_and_si128(
-                _mm_cmpeq_epi8(_mm_loadu_si128(code_first.add(16) as *const __m128i), anchor_first_vec),
-                _mm_cmpeq_epi8(_mm_loadu_si128(code_last.add(16) as *const __m128i), anchor_last_vec),
+                _mm_cmpeq_epi8(
+                    _mm_loadu_si128(code_first.add(16) as *const __m128i),
+                    anchor_first_vec,
+                ),
+                _mm_cmpeq_epi8(
+                    _mm_loadu_si128(code_last.add(16) as *const __m128i),
+                    anchor_last_vec,
+                ),
             )
         };
         let both_2 = unsafe {
             _mm_and_si128(
-                _mm_cmpeq_epi8(_mm_loadu_si128(code_first.add(32) as *const __m128i), anchor_first_vec),
-                _mm_cmpeq_epi8(_mm_loadu_si128(code_last.add(32) as *const __m128i), anchor_last_vec),
+                _mm_cmpeq_epi8(
+                    _mm_loadu_si128(code_first.add(32) as *const __m128i),
+                    anchor_first_vec,
+                ),
+                _mm_cmpeq_epi8(
+                    _mm_loadu_si128(code_last.add(32) as *const __m128i),
+                    anchor_last_vec,
+                ),
             )
         };
         let both_3 = unsafe {
             _mm_and_si128(
-                _mm_cmpeq_epi8(_mm_loadu_si128(code_first.add(48) as *const __m128i), anchor_first_vec),
-                _mm_cmpeq_epi8(_mm_loadu_si128(code_last.add(48) as *const __m128i), anchor_last_vec),
+                _mm_cmpeq_epi8(
+                    _mm_loadu_si128(code_first.add(48) as *const __m128i),
+                    anchor_first_vec,
+                ),
+                _mm_cmpeq_epi8(
+                    _mm_loadu_si128(code_last.add(48) as *const __m128i),
+                    anchor_last_vec,
+                ),
             )
         };
 
-        let any = unsafe { _mm_or_si128(_mm_or_si128(both_0, both_1), _mm_or_si128(both_2, both_3)) };
+        let any =
+            unsafe { _mm_or_si128(_mm_or_si128(both_0, both_1), _mm_or_si128(both_2, both_3)) };
         if unsafe { _mm_movemask_epi8(any) } != 0 {
-            handle_hits_4_sse2(code, &wildcard_mask, &pattern_mask, anchor_first, anchor_last, i, both_0, both_1, both_2, both_3, &mut output);
+            handle_hits_4_sse2(
+                code,
+                &wildcard_mask,
+                &pattern_mask,
+                anchor_first,
+                anchor_last,
+                i,
+                both_0,
+                both_1,
+                both_2,
+                both_3,
+                &mut output,
+            );
         }
         i += 64;
     }
