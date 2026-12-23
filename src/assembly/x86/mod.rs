@@ -7,5 +7,5 @@ mod registers;
 mod tests;
 
 pub use instructions::Assembler;
-pub use operands::{AsmError, Immediate, Memory, MemoryBase, Operand};
-pub use registers::{OperandSize, Reg8, Reg16, Reg32, Reg64, Register};
+pub use operands::{Arch, AsmError, Immediate, Memory, MemoryBase, Operand};
+pub use registers::{OperandSize, Reg8, Reg16, Reg32, Reg64, RegXmm, Register};

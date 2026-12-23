@@ -1,4 +1,10 @@
-use super::registers::{OperandSize, Reg64, Register};
+use super::registers::{OperandSize, Register};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Arch {
+    X86,
+    X86_64,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Immediate {
@@ -8,7 +14,7 @@ pub enum Immediate {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MemoryBase {
-    Reg(Reg64),
+    Reg(Register),
     Addr32(u32),
 }
 
@@ -19,8 +25,8 @@ pub struct Memory {
 }
 
 impl Memory {
-    pub fn reg(base: Reg64, size: OperandSize) -> Self {
-        Self { base: MemoryBase::Reg(base), size }
+    pub fn reg(base: impl Into<Register>, size: OperandSize) -> Self {
+        Self { base: MemoryBase::Reg(base.into()), size }
     }
 
     pub fn addr(addr: u32, size: OperandSize) -> Self {
@@ -57,5 +63,7 @@ impl From<Memory> for Operand {
 pub enum AsmError {
     SizeMismatch { dst: OperandSize, src: OperandSize },
     ImmediateOutOfRange { size: OperandSize, value: Immediate },
+    UnsupportedOperand { operand: Operand },
     UnsupportedOperands { dst: Operand, src: Operand },
+    UnsupportedInMode { arch: Arch, operand: Operand },
 }

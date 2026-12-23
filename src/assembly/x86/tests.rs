@@ -2,49 +2,45 @@ use super::*;
 
 #[test]
 fn test_mov() {
-    assert_eq!(Assembler::mov_bytes(Reg64::RAX, Reg64::RBX).unwrap(), [0x48, 0x89, 0xD8]);
-    assert_eq!(Assembler::mov_bytes(Reg32::EAX, Reg32::EAX).unwrap(), [0x89, 0xC0]);
-    assert_eq!(Assembler::mov_bytes(Reg64::R8, Reg64::RAX).unwrap(), [0x49, 0x89, 0xC0]);
-    assert_eq!(Assembler::mov_bytes(Reg64::RAX, Reg64::R15).unwrap(), [0x4C, 0x89, 0xF8]);
-    assert_eq!(Assembler::mov_bytes(Reg64::R15, Reg64::R14).unwrap(), [0x4D, 0x89, 0xF7]);
+    let asm = Assembler::x86_64();
+    assert_eq!(asm.mov_bytes(Reg64::RAX, Reg64::RBX).unwrap(), [0x48, 0x89, 0xD8]);
+    assert_eq!(asm.mov_bytes(Reg32::EAX, Reg32::EAX).unwrap(), [0x89, 0xC0]);
+    assert_eq!(asm.mov_bytes(Reg64::R8, Reg64::RAX).unwrap(), [0x49, 0x89, 0xC0]);
+    assert_eq!(asm.mov_bytes(Reg64::RAX, Reg64::R15).unwrap(), [0x4C, 0x89, 0xF8]);
+    assert_eq!(asm.mov_bytes(Reg64::R15, Reg64::R14).unwrap(), [0x4D, 0x89, 0xF7]);
 }
 
 #[test]
 fn test_mov_imm() {
+    let asm = Assembler::x86_64();
     assert_eq!(
-        Assembler::mov_bytes(Reg64::RAX, Immediate::Unsigned(0x111)).unwrap(),
+        asm.mov_bytes(Reg64::RAX, Immediate::Unsigned(0x111)).unwrap(),
         [0x48, 0xB8, 0x11, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
     );
     assert_eq!(
-        Assembler::mov_bytes(Reg64::RAX, Immediate::Unsigned(u64::MAX)).unwrap(),
+        asm.mov_bytes(Reg64::RAX, Immediate::Unsigned(u64::MAX)).unwrap(),
         [0x48, 0xB8, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]
     );
     assert_eq!(
-        Assembler::mov_bytes(Reg64::R12, Immediate::Unsigned(0x1122334455667788)).unwrap(),
+        asm.mov_bytes(Reg64::R12, Immediate::Unsigned(0x1122334455667788)).unwrap(),
         [0x49, 0xBC, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11]
     );
     assert_eq!(
-        Assembler::mov_bytes(Reg32::EAX, Immediate::Unsigned(0x12345678)).unwrap(),
+        asm.mov_bytes(Reg32::EAX, Immediate::Unsigned(0x12345678)).unwrap(),
         [0xB8, 0x78, 0x56, 0x34, 0x12]
     );
     assert_eq!(
-        Assembler::mov_bytes(Reg32::R15D, Immediate::Unsigned(u32::MAX as u64)).unwrap(),
+        asm.mov_bytes(Reg32::R15D, Immediate::Unsigned(u32::MAX as u64)).unwrap(),
         [0x41, 0xBF, 0xFF, 0xFF, 0xFF, 0xFF]
     );
     assert_eq!(
-        Assembler::mov_bytes(Reg16::DI, Immediate::Unsigned(u16::MAX as u64)).unwrap(),
+        asm.mov_bytes(Reg16::DI, Immediate::Unsigned(u16::MAX as u64)).unwrap(),
         [0x66, 0xBF, 0xFF, 0xFF]
     );
+    assert_eq!(asm.mov_bytes(Reg8::AL, Immediate::Unsigned(u8::MAX as u64)).unwrap(), [0xB0, 0xFF]);
+    assert_eq!(asm.mov_bytes(Reg8::R15B, Immediate::Unsigned(0x42)).unwrap(), [0x41, 0xB7, 0x42]);
     assert_eq!(
-        Assembler::mov_bytes(Reg8::AL, Immediate::Unsigned(u8::MAX as u64)).unwrap(),
-        [0xB0, 0xFF]
-    );
-    assert_eq!(
-        Assembler::mov_bytes(Reg8::R15B, Immediate::Unsigned(0x42)).unwrap(),
-        [0x41, 0xB7, 0x42]
-    );
-    assert_eq!(
-        Assembler::mov_bytes(Reg8::AL, Immediate::Unsigned(0x100)),
+        asm.mov_bytes(Reg8::AL, Immediate::Unsigned(0x100)),
         Err(AsmError::ImmediateOutOfRange {
             size: OperandSize::Bit8,
             value: Immediate::Unsigned(0x100)
@@ -54,91 +50,90 @@ fn test_mov_imm() {
 
 #[test]
 fn test_mov_lower_regs() {
-    assert_eq!(Assembler::mov_bytes(Reg32::EAX, Reg32::EBX).unwrap(), [0x89, 0xD8]);
-    assert_eq!(Assembler::mov_bytes(Reg32::R8D, Reg32::EAX).unwrap(), [0x41, 0x89, 0xC0]);
-    assert_eq!(Assembler::mov_bytes(Reg32::EAX, Reg32::R8D).unwrap(), [0x44, 0x89, 0xC0]);
-    assert_eq!(Assembler::mov_bytes(Reg32::R9D, Reg32::R10D).unwrap(), [0x45, 0x89, 0xD1]);
-    assert_eq!(Assembler::mov_bytes(Reg16::AX, Reg16::BX).unwrap(), [0x66, 0x89, 0xD8]);
+    let asm = Assembler::x86_64();
+    assert_eq!(asm.mov_bytes(Reg32::EAX, Reg32::EBX).unwrap(), [0x89, 0xD8]);
+    assert_eq!(asm.mov_bytes(Reg32::R8D, Reg32::EAX).unwrap(), [0x41, 0x89, 0xC0]);
+    assert_eq!(asm.mov_bytes(Reg32::EAX, Reg32::R8D).unwrap(), [0x44, 0x89, 0xC0]);
+    assert_eq!(asm.mov_bytes(Reg32::R9D, Reg32::R10D).unwrap(), [0x45, 0x89, 0xD1]);
+    assert_eq!(asm.mov_bytes(Reg16::AX, Reg16::BX).unwrap(), [0x66, 0x89, 0xD8]);
     assert_eq!(
-        Assembler::mov_bytes(Reg16::R8W, Immediate::Unsigned(0x1234)).unwrap(),
+        asm.mov_bytes(Reg16::R8W, Immediate::Unsigned(0x1234)).unwrap(),
         [0x66, 0x41, 0xB8, 0x34, 0x12]
     );
-    assert_eq!(Assembler::mov_bytes(Reg8::AL, Reg8::BL).unwrap(), [0x88, 0xD8]);
-    assert_eq!(Assembler::mov_bytes(Reg8::SIL, Reg8::AL).unwrap(), [0x40, 0x88, 0xC6]);
-    assert_eq!(Assembler::mov_bytes(Reg8::BPL, Reg8::DIL).unwrap(), [0x40, 0x88, 0xFD]);
+    assert_eq!(asm.mov_bytes(Reg8::AL, Reg8::BL).unwrap(), [0x88, 0xD8]);
+    assert_eq!(asm.mov_bytes(Reg8::SIL, Reg8::AL).unwrap(), [0x40, 0x88, 0xC6]);
+    assert_eq!(asm.mov_bytes(Reg8::BPL, Reg8::DIL).unwrap(), [0x40, 0x88, 0xFD]);
+    assert_eq!(asm.mov_bytes(Reg8::SPL, Immediate::Unsigned(0x12)).unwrap(), [0x40, 0xB4, 0x12]);
     assert_eq!(
-        Assembler::mov_bytes(Reg8::SPL, Immediate::Unsigned(0x12)).unwrap(),
-        [0x40, 0xB4, 0x12]
-    );
-    assert_eq!(
-        Assembler::mov_bytes(Reg8::SIL, Memory::reg(Reg64::RAX, OperandSize::Bit8)).unwrap(),
+        asm.mov_bytes(Reg8::SIL, Memory::reg(Reg64::RAX, OperandSize::Bit8)).unwrap(),
         [0x40, 0x8A, 0x30]
     );
     assert_eq!(
-        Assembler::mov_bytes(Reg8::DIL, Memory::reg(Reg64::RBP, OperandSize::Bit8)).unwrap(),
+        asm.mov_bytes(Reg8::DIL, Memory::reg(Reg64::RBP, OperandSize::Bit8)).unwrap(),
         [0x40, 0x8A, 0x7D, 0x00]
     );
     assert_eq!(
-        Assembler::mov_bytes(Reg8::AL, Memory::reg(Reg64::RSP, OperandSize::Bit8)).unwrap(),
+        asm.mov_bytes(Reg8::AL, Memory::reg(Reg64::RSP, OperandSize::Bit8)).unwrap(),
         [0x8A, 0x04, 0x24]
     );
-    assert_eq!(Assembler::mov_bytes(Reg8::R8B, Reg8::SIL).unwrap(), [0x41, 0x88, 0xF0]);
-    assert_eq!(Assembler::mov_bytes(Reg8::SIL, Reg8::R9B).unwrap(), [0x44, 0x88, 0xCE]);
+    assert_eq!(asm.mov_bytes(Reg8::R8B, Reg8::SIL).unwrap(), [0x41, 0x88, 0xF0]);
+    assert_eq!(asm.mov_bytes(Reg8::SIL, Reg8::R9B).unwrap(), [0x44, 0x88, 0xCE]);
     assert_eq!(
-        Assembler::mov_bytes(Reg64::RAX, Reg32::EBX),
+        asm.mov_bytes(Reg64::RAX, Reg32::EBX),
         Err(AsmError::SizeMismatch { dst: OperandSize::Bit64, src: OperandSize::Bit32 })
     );
 }
 
 #[test]
 fn test_mov_mem() {
+    let asm = Assembler::x86_64();
     assert_eq!(
-        Assembler::mov_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit64), Reg64::RBX).unwrap(),
+        asm.mov_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit64), Reg64::RBX).unwrap(),
         [0x48, 0x89, 0x18]
     );
     assert_eq!(
-        Assembler::mov_bytes(Reg64::RAX, Memory::reg(Reg64::RBX, OperandSize::Bit64)).unwrap(),
+        asm.mov_bytes(Reg64::RAX, Memory::reg(Reg64::RBX, OperandSize::Bit64)).unwrap(),
         [0x48, 0x8B, 0x03]
     );
     assert_eq!(
-        Assembler::mov_bytes(Memory::reg(Reg64::RSP, OperandSize::Bit64), Reg64::RAX).unwrap(),
+        asm.mov_bytes(Memory::reg(Reg64::RSP, OperandSize::Bit64), Reg64::RAX).unwrap(),
         [0x48, 0x89, 0x04, 0x24]
     );
     assert_eq!(
-        Assembler::mov_bytes(Reg64::RAX, Memory::reg(Reg64::R12, OperandSize::Bit64)).unwrap(),
+        asm.mov_bytes(Reg64::RAX, Memory::reg(Reg64::R12, OperandSize::Bit64)).unwrap(),
         [0x49, 0x8B, 0x04, 0x24]
     );
     assert_eq!(
-        Assembler::mov_bytes(Memory::reg(Reg64::RBP, OperandSize::Bit64), Reg64::RAX).unwrap(),
+        asm.mov_bytes(Memory::reg(Reg64::RBP, OperandSize::Bit64), Reg64::RAX).unwrap(),
         [0x48, 0x89, 0x45, 0x00]
     );
     assert_eq!(
-        Assembler::mov_bytes(Reg64::RAX, Memory::reg(Reg64::R13, OperandSize::Bit64)).unwrap(),
+        asm.mov_bytes(Reg64::RAX, Memory::reg(Reg64::R13, OperandSize::Bit64)).unwrap(),
         [0x49, 0x8B, 0x45, 0x00]
     );
     assert_eq!(
-        Assembler::mov_bytes(Memory::addr(0x401000, OperandSize::Bit64), Reg64::RAX).unwrap(),
+        asm.mov_bytes(Memory::addr(0x401000, OperandSize::Bit64), Reg64::RAX).unwrap(),
         [0x48, 0x89, 0x04, 0x25, 0x00, 0x10, 0x40, 0x00]
     );
     assert_eq!(
-        Assembler::mov_bytes(Reg64::RAX, Memory::addr(0x401000, OperandSize::Bit64)).unwrap(),
+        asm.mov_bytes(Reg64::RAX, Memory::addr(0x401000, OperandSize::Bit64)).unwrap(),
         [0x48, 0x8B, 0x04, 0x25, 0x00, 0x10, 0x40, 0x00]
     );
     assert_eq!(
-        Assembler::mov_bytes(Memory::addr(0x0000_0000, OperandSize::Bit32), Reg32::EAX).unwrap(),
+        asm.mov_bytes(Memory::addr(0x0000_0000, OperandSize::Bit32), Reg32::EAX).unwrap(),
         [0x89, 0x04, 0x25, 0x00, 0x00, 0x00, 0x00]
     );
     assert_eq!(
-        Assembler::mov_bytes(Memory::addr(u32::MAX, OperandSize::Bit8), Reg8::AL).unwrap(),
+        asm.mov_bytes(Memory::addr(u32::MAX, OperandSize::Bit8), Reg8::AL).unwrap(),
         [0x88, 0x04, 0x25, 0xFF, 0xFF, 0xFF, 0xFF]
     );
     assert_eq!(
-        Assembler::mov_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit64), Immediate::Unsigned(0x1))
+        asm.mov_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit64), Immediate::Unsigned(0x1))
             .unwrap(),
         [0x48, 0xC7, 0x00, 0x01, 0x00, 0x00, 0x00]
     );
     assert_eq!(
-        Assembler::mov_bytes(
+        asm.mov_bytes(
             Memory::reg(Reg64::RAX, OperandSize::Bit64),
             Immediate::Unsigned((-1_i64) as u64)
         )
@@ -146,25 +141,22 @@ fn test_mov_mem() {
         [0x48, 0xC7, 0x00, 0xFF, 0xFF, 0xFF, 0xFF]
     );
     assert_eq!(
-        Assembler::mov_bytes(
-            Memory::reg(Reg64::RAX, OperandSize::Bit16),
-            Immediate::Unsigned(0xBEEF)
-        )
-        .unwrap(),
+        asm.mov_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit16), Immediate::Unsigned(0xBEEF))
+            .unwrap(),
         [0x66, 0xC7, 0x00, 0xEF, 0xBE]
     );
     assert_eq!(
-        Assembler::mov_bytes(Memory::reg(Reg64::RBP, OperandSize::Bit8), Immediate::Unsigned(0xAA))
+        asm.mov_bytes(Memory::reg(Reg64::RBP, OperandSize::Bit8), Immediate::Unsigned(0xAA))
             .unwrap(),
         [0xC6, 0x45, 0x00, 0xAA]
     );
     assert_eq!(
-        Assembler::mov_bytes(Memory::addr(0x401000, OperandSize::Bit32), Immediate::Unsigned(0x1))
+        asm.mov_bytes(Memory::addr(0x401000, OperandSize::Bit32), Immediate::Unsigned(0x1))
             .unwrap(),
         [0xC7, 0x04, 0x25, 0x00, 0x10, 0x40, 0x00, 0x01, 0x00, 0x00, 0x00]
     );
     assert_eq!(
-        Assembler::mov_bytes(
+        asm.mov_bytes(
             Memory::reg(Reg64::RAX, OperandSize::Bit64),
             Immediate::Unsigned(0x1_0000_0000)
         ),
@@ -174,7 +166,7 @@ fn test_mov_mem() {
         })
     );
     assert_eq!(
-        Assembler::mov_bytes(
+        asm.mov_bytes(
             Memory::reg(Reg64::RAX, OperandSize::Bit64),
             Memory::reg(Reg64::RBX, OperandSize::Bit64)
         ),
@@ -187,17 +179,19 @@ fn test_mov_mem() {
 
 #[test]
 fn test_add_reg_reg() {
-    assert_eq!(Assembler::add_bytes(Reg64::RAX, Reg64::RCX).unwrap(), [0x48, 0x01, 0xC8]);
+    let asm = Assembler::x86_64();
+    assert_eq!(asm.add_bytes(Reg64::RAX, Reg64::RCX).unwrap(), [0x48, 0x01, 0xC8]);
 }
 
 #[test]
 fn test_add_reg_imm() {
+    let asm = Assembler::x86_64();
     assert_eq!(
-        Assembler::add_bytes(Reg64::RAX, Immediate::Unsigned(0x1)).unwrap(),
+        asm.add_bytes(Reg64::RAX, Immediate::Unsigned(0x1)).unwrap(),
         [0x48, 0x81, 0xC0, 0x01, 0x00, 0x00, 0x00]
     );
     assert_eq!(
-        Assembler::add_bytes(Reg64::RAX, Immediate::Unsigned(0x8000_0000)),
+        asm.add_bytes(Reg64::RAX, Immediate::Unsigned(0x8000_0000)),
         Err(AsmError::ImmediateOutOfRange {
             size: OperandSize::Bit64,
             value: Immediate::Unsigned(0x8000_0000)
@@ -207,70 +201,65 @@ fn test_add_reg_imm() {
 
 #[test]
 fn test_add_mem() {
+    let asm = Assembler::x86_64();
     assert_eq!(
-        Assembler::add_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit64), Reg64::RBX).unwrap(),
+        asm.add_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit64), Reg64::RBX).unwrap(),
         [0x48, 0x01, 0x18]
     );
     assert_eq!(
-        Assembler::add_bytes(Reg64::RAX, Memory::reg(Reg64::RBX, OperandSize::Bit64)).unwrap(),
+        asm.add_bytes(Reg64::RAX, Memory::reg(Reg64::RBX, OperandSize::Bit64)).unwrap(),
         [0x48, 0x03, 0x03]
     );
     assert_eq!(
-        Assembler::add_bytes(Memory::reg(Reg64::R12, OperandSize::Bit64), Reg64::R8).unwrap(),
+        asm.add_bytes(Memory::reg(Reg64::R12, OperandSize::Bit64), Reg64::R8).unwrap(),
         [0x4D, 0x01, 0x04, 0x24]
     );
     assert_eq!(
-        Assembler::add_bytes(Reg32::R9D, Memory::reg(Reg64::R13, OperandSize::Bit32)).unwrap(),
+        asm.add_bytes(Reg32::R9D, Memory::reg(Reg64::R13, OperandSize::Bit32)).unwrap(),
         [0x45, 0x03, 0x4D, 0x00]
     );
     assert_eq!(
-        Assembler::add_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit8), Reg8::SIL).unwrap(),
+        asm.add_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit8), Reg8::SIL).unwrap(),
         [0x40, 0x00, 0x30]
     );
     assert_eq!(
-        Assembler::add_bytes(Memory::reg(Reg64::R13, OperandSize::Bit8), Reg8::BPL).unwrap(),
+        asm.add_bytes(Memory::reg(Reg64::R13, OperandSize::Bit8), Reg8::BPL).unwrap(),
         [0x41, 0x00, 0x6D, 0x00]
     );
     assert_eq!(
-        Assembler::add_bytes(Reg16::AX, Memory::addr(0x401000, OperandSize::Bit16)).unwrap(),
+        asm.add_bytes(Reg16::AX, Memory::addr(0x401000, OperandSize::Bit16)).unwrap(),
         [0x66, 0x03, 0x04, 0x25, 0x00, 0x10, 0x40, 0x00]
     );
     assert_eq!(
-        Assembler::add_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit64), Immediate::Unsigned(0x1))
+        asm.add_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit64), Immediate::Unsigned(0x1))
             .unwrap(),
         [0x48, 0x81, 0x00, 0x01, 0x00, 0x00, 0x00]
     );
     assert_eq!(
-        Assembler::add_bytes(
-            Memory::addr(0x401000, OperandSize::Bit32),
-            Immediate::Unsigned(0x1234)
-        )
-        .unwrap(),
+        asm.add_bytes(Memory::addr(0x401000, OperandSize::Bit32), Immediate::Unsigned(0x1234))
+            .unwrap(),
         [0x81, 0x04, 0x25, 0x00, 0x10, 0x40, 0x00, 0x34, 0x12, 0x00, 0x00]
     );
     assert_eq!(
-        Assembler::add_bytes(Memory::reg(Reg64::R8, OperandSize::Bit8), Immediate::Unsigned(0x7F))
+        asm.add_bytes(Memory::reg(Reg64::R8, OperandSize::Bit8), Immediate::Unsigned(0x7F))
             .unwrap(),
         [0x41, 0x80, 0x00, 0x7F]
     );
     assert_eq!(
-        Assembler::add_bytes(
-            Memory::reg(Reg64::RBP, OperandSize::Bit16),
-            Immediate::Unsigned(0x1234)
-        )
-        .unwrap(),
+        asm.add_bytes(Memory::reg(Reg64::RBP, OperandSize::Bit16), Immediate::Unsigned(0x1234))
+            .unwrap(),
         [0x66, 0x81, 0x45, 0x00, 0x34, 0x12]
     );
     assert_eq!(
-        Assembler::add_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit64), Reg32::EBX),
+        asm.add_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit64), Reg32::EBX),
         Err(AsmError::SizeMismatch { dst: OperandSize::Bit64, src: OperandSize::Bit32 })
     );
     assert_eq!(
-        Assembler::add_bytes(Reg32::EAX, Memory::reg(Reg64::RBX, OperandSize::Bit64)),
+        asm.add_bytes(Reg32::EAX, Memory::reg(Reg64::RBX, OperandSize::Bit64)),
         Err(AsmError::SizeMismatch { dst: OperandSize::Bit32, src: OperandSize::Bit64 })
     );
     assert_eq!(
-        Assembler::add_bytes(
+        asm.add_bytes(
             Memory::reg(Reg64::RAX, OperandSize::Bit64),
             Immediate::Unsigned(0x8000_0000)
         ),
@@ -280,7 +269,7 @@ fn test_add_mem() {
         })
     );
     assert_eq!(
-        Assembler::add_bytes(
+        asm.add_bytes(
             Memory::reg(Reg64::RAX, OperandSize::Bit64),
             Memory::reg(Reg64::RBX, OperandSize::Bit64)
         ),
@@ -293,97 +282,96 @@ fn test_add_mem() {
 
 #[test]
 fn test_all_alu_reg_reg() {
+    let asm = Assembler::x86_64();
     // 64-bit RAX, RBX across every remaining ALU op
-    assert_eq!(Assembler::or_bytes(Reg64::RAX, Reg64::RBX).unwrap(), [0x48, 0x09, 0xD8]);
-    assert_eq!(Assembler::adc_bytes(Reg64::RAX, Reg64::RBX).unwrap(), [0x48, 0x11, 0xD8]);
-    assert_eq!(Assembler::sbb_bytes(Reg64::RAX, Reg64::RBX).unwrap(), [0x48, 0x19, 0xD8]);
-    assert_eq!(Assembler::and_bytes(Reg64::RAX, Reg64::RBX).unwrap(), [0x48, 0x21, 0xD8]);
-    assert_eq!(Assembler::sub_bytes(Reg64::RAX, Reg64::RBX).unwrap(), [0x48, 0x29, 0xD8]);
-    assert_eq!(Assembler::xor_bytes(Reg64::RAX, Reg64::RBX).unwrap(), [0x48, 0x31, 0xD8]);
-    assert_eq!(Assembler::cmp_bytes(Reg64::RAX, Reg64::RBX).unwrap(), [0x48, 0x39, 0xD8]);
+    assert_eq!(asm.or_bytes(Reg64::RAX, Reg64::RBX).unwrap(), [0x48, 0x09, 0xD8]);
+    assert_eq!(asm.adc_bytes(Reg64::RAX, Reg64::RBX).unwrap(), [0x48, 0x11, 0xD8]);
+    assert_eq!(asm.sbb_bytes(Reg64::RAX, Reg64::RBX).unwrap(), [0x48, 0x19, 0xD8]);
+    assert_eq!(asm.and_bytes(Reg64::RAX, Reg64::RBX).unwrap(), [0x48, 0x21, 0xD8]);
+    assert_eq!(asm.sub_bytes(Reg64::RAX, Reg64::RBX).unwrap(), [0x48, 0x29, 0xD8]);
+    assert_eq!(asm.xor_bytes(Reg64::RAX, Reg64::RBX).unwrap(), [0x48, 0x31, 0xD8]);
+    assert_eq!(asm.cmp_bytes(Reg64::RAX, Reg64::RBX).unwrap(), [0x48, 0x39, 0xD8]);
 
     // Self-register idioms & lower widths
-    assert_eq!(Assembler::xor_bytes(Reg64::RAX, Reg64::RAX).unwrap(), [0x48, 0x31, 0xC0]);
-    assert_eq!(Assembler::xor_bytes(Reg32::R8D, Reg32::R8D).unwrap(), [0x45, 0x31, 0xC0]);
-    assert_eq!(Assembler::sub_bytes(Reg16::CX, Reg16::DX).unwrap(), [0x66, 0x29, 0xD1]);
-    assert_eq!(Assembler::or_bytes(Reg8::AL, Reg8::BL).unwrap(), [0x08, 0xD8]);
+    assert_eq!(asm.xor_bytes(Reg64::RAX, Reg64::RAX).unwrap(), [0x48, 0x31, 0xC0]);
+    assert_eq!(asm.xor_bytes(Reg32::R8D, Reg32::R8D).unwrap(), [0x45, 0x31, 0xC0]);
+    assert_eq!(asm.sub_bytes(Reg16::CX, Reg16::DX).unwrap(), [0x66, 0x29, 0xD1]);
+    assert_eq!(asm.or_bytes(Reg8::AL, Reg8::BL).unwrap(), [0x08, 0xD8]);
 
     // 8-bit SPL/BPL/SIL/DIL REX edge cases + R8B..R15B
-    assert_eq!(Assembler::sub_bytes(Reg8::SPL, Reg8::BPL).unwrap(), [0x40, 0x28, 0xEC]);
-    assert_eq!(Assembler::xor_bytes(Reg8::DIL, Reg8::DIL).unwrap(), [0x40, 0x30, 0xFF]);
-    assert_eq!(Assembler::cmp_bytes(Reg8::R15B, Reg8::SIL).unwrap(), [0x41, 0x38, 0xF7]);
-    assert_eq!(Assembler::and_bytes(Reg8::BPL, Reg8::R12B).unwrap(), [0x44, 0x20, 0xE5]);
+    assert_eq!(asm.sub_bytes(Reg8::SPL, Reg8::BPL).unwrap(), [0x40, 0x28, 0xEC]);
+    assert_eq!(asm.xor_bytes(Reg8::DIL, Reg8::DIL).unwrap(), [0x40, 0x30, 0xFF]);
+    assert_eq!(asm.cmp_bytes(Reg8::R15B, Reg8::SIL).unwrap(), [0x41, 0x38, 0xF7]);
+    assert_eq!(asm.and_bytes(Reg8::BPL, Reg8::R12B).unwrap(), [0x44, 0x20, 0xE5]);
 
     // 64-bit REX.R / REX.B / REX.RB combinations
-    assert_eq!(Assembler::adc_bytes(Reg64::R15, Reg64::RBX).unwrap(), [0x49, 0x11, 0xDF]);
-    assert_eq!(Assembler::sbb_bytes(Reg64::RAX, Reg64::R15).unwrap(), [0x4C, 0x19, 0xF8]);
-    assert_eq!(Assembler::cmp_bytes(Reg64::R14, Reg64::R15).unwrap(), [0x4D, 0x39, 0xFE]);
+    assert_eq!(asm.adc_bytes(Reg64::R15, Reg64::RBX).unwrap(), [0x49, 0x11, 0xDF]);
+    assert_eq!(asm.sbb_bytes(Reg64::RAX, Reg64::R15).unwrap(), [0x4C, 0x19, 0xF8]);
+    assert_eq!(asm.cmp_bytes(Reg64::R14, Reg64::R15).unwrap(), [0x4D, 0x39, 0xFE]);
 }
 
 #[test]
 fn test_all_alu_reg_imm() {
+    let asm = Assembler::x86_64();
     assert_eq!(
-        Assembler::or_bytes(Reg64::RAX, Immediate::Unsigned(0x12345678)).unwrap(),
+        asm.or_bytes(Reg64::RAX, Immediate::Unsigned(0x12345678)).unwrap(),
         [0x48, 0x81, 0xC8, 0x78, 0x56, 0x34, 0x12]
     );
     assert_eq!(
-        Assembler::adc_bytes(Reg64::RAX, Immediate::Unsigned(0x12345678)).unwrap(),
+        asm.adc_bytes(Reg64::RAX, Immediate::Unsigned(0x12345678)).unwrap(),
         [0x48, 0x81, 0xD0, 0x78, 0x56, 0x34, 0x12]
     );
     assert_eq!(
-        Assembler::sbb_bytes(Reg64::RAX, Immediate::Unsigned(0x12345678)).unwrap(),
+        asm.sbb_bytes(Reg64::RAX, Immediate::Unsigned(0x12345678)).unwrap(),
         [0x48, 0x81, 0xD8, 0x78, 0x56, 0x34, 0x12]
     );
     assert_eq!(
-        Assembler::and_bytes(Reg64::RAX, Immediate::Unsigned(0x12345678)).unwrap(),
+        asm.and_bytes(Reg64::RAX, Immediate::Unsigned(0x12345678)).unwrap(),
         [0x48, 0x81, 0xE0, 0x78, 0x56, 0x34, 0x12]
     );
     assert_eq!(
-        Assembler::sub_bytes(Reg64::RAX, Immediate::Unsigned(0x12345678)).unwrap(),
+        asm.sub_bytes(Reg64::RAX, Immediate::Unsigned(0x12345678)).unwrap(),
         [0x48, 0x81, 0xE8, 0x78, 0x56, 0x34, 0x12]
     );
     assert_eq!(
-        Assembler::xor_bytes(Reg64::RAX, Immediate::Unsigned(0x12345678)).unwrap(),
+        asm.xor_bytes(Reg64::RAX, Immediate::Unsigned(0x12345678)).unwrap(),
         [0x48, 0x81, 0xF0, 0x78, 0x56, 0x34, 0x12]
     );
     assert_eq!(
-        Assembler::cmp_bytes(Reg64::RAX, Immediate::Unsigned(0x12345678)).unwrap(),
+        asm.cmp_bytes(Reg64::RAX, Immediate::Unsigned(0x12345678)).unwrap(),
         [0x48, 0x81, 0xF8, 0x78, 0x56, 0x34, 0x12]
     );
 
     // Lower widths + SPL/BPL/SIL/DIL + R8..R15
     assert_eq!(
-        Assembler::sub_bytes(Reg32::R11D, Immediate::Unsigned(0x10)).unwrap(),
+        asm.sub_bytes(Reg32::R11D, Immediate::Unsigned(0x10)).unwrap(),
         [0x41, 0x81, 0xEB, 0x10, 0x00, 0x00, 0x00]
     );
     assert_eq!(
-        Assembler::cmp_bytes(Reg16::R8W, Immediate::Unsigned(0xABCD)).unwrap(),
+        asm.cmp_bytes(Reg16::R8W, Immediate::Unsigned(0xABCD)).unwrap(),
         [0x66, 0x41, 0x81, 0xF8, 0xCD, 0xAB]
     );
     assert_eq!(
-        Assembler::xor_bytes(Reg8::DIL, Immediate::Unsigned(0x55)).unwrap(),
+        asm.xor_bytes(Reg8::DIL, Immediate::Unsigned(0x55)).unwrap(),
         [0x40, 0x80, 0xF7, 0x55]
     );
-    assert_eq!(
-        Assembler::and_bytes(Reg8::AL, Immediate::Unsigned(0x0F)).unwrap(),
-        [0x80, 0xE0, 0x0F]
-    );
+    assert_eq!(asm.and_bytes(Reg8::AL, Immediate::Unsigned(0x0F)).unwrap(), [0x80, 0xE0, 0x0F]);
 
     // 64-bit signed i32 boundaries (i32::MAX, -1, i32::MIN, and 1 past each bound)
     assert_eq!(
-        Assembler::add_bytes(Reg64::RAX, Immediate::Unsigned(i32::MAX as u64)).unwrap(),
+        asm.add_bytes(Reg64::RAX, Immediate::Unsigned(i32::MAX as u64)).unwrap(),
         [0x48, 0x81, 0xC0, 0xFF, 0xFF, 0xFF, 0x7F]
     );
     assert_eq!(
-        Assembler::sub_bytes(Reg64::RAX, Immediate::Unsigned((-1_i64) as u64)).unwrap(),
+        asm.sub_bytes(Reg64::RAX, Immediate::Unsigned((-1_i64) as u64)).unwrap(),
         [0x48, 0x81, 0xE8, 0xFF, 0xFF, 0xFF, 0xFF]
     );
     assert_eq!(
-        Assembler::cmp_bytes(Reg64::RAX, Immediate::Unsigned((i32::MIN as i64) as u64)).unwrap(),
+        asm.cmp_bytes(Reg64::RAX, Immediate::Unsigned((i32::MIN as i64) as u64)).unwrap(),
         [0x48, 0x81, 0xF8, 0x00, 0x00, 0x00, 0x80]
     );
     assert_eq!(
-        Assembler::cmp_bytes(Reg64::RAX, Immediate::Unsigned(((i32::MIN as i64) - 1) as u64)),
+        asm.cmp_bytes(Reg64::RAX, Immediate::Unsigned(((i32::MIN as i64) - 1) as u64)),
         Err(AsmError::ImmediateOutOfRange {
             size: OperandSize::Bit64,
             value: Immediate::Unsigned(((i32::MIN as i64) - 1) as u64),
@@ -393,65 +381,66 @@ fn test_all_alu_reg_imm() {
 
 #[test]
 fn test_all_alu_mem() {
+    let asm = Assembler::x86_64();
     // mem <- reg and reg <- mem across OR, ADC, SBB, AND, SUB, XOR, CMP
     assert_eq!(
-        Assembler::or_bytes(Reg16::R10W, Memory::reg(Reg64::RAX, OperandSize::Bit16)).unwrap(),
+        asm.or_bytes(Reg16::R10W, Memory::reg(Reg64::RAX, OperandSize::Bit16)).unwrap(),
         [0x66, 0x44, 0x0B, 0x10]
     );
     assert_eq!(
-        Assembler::adc_bytes(Reg64::R8, Memory::reg(Reg64::R13, OperandSize::Bit64)).unwrap(),
+        asm.adc_bytes(Reg64::R8, Memory::reg(Reg64::R13, OperandSize::Bit64)).unwrap(),
         [0x4D, 0x13, 0x45, 0x00]
     );
     assert_eq!(
-        Assembler::sbb_bytes(Memory::reg(Reg64::RSP, OperandSize::Bit32), Reg32::EBX).unwrap(),
+        asm.sbb_bytes(Memory::reg(Reg64::RSP, OperandSize::Bit32), Reg32::EBX).unwrap(),
         [0x19, 0x1C, 0x24]
     );
     assert_eq!(
-        Assembler::and_bytes(Memory::addr(0x402000, OperandSize::Bit64), Reg64::RCX).unwrap(),
+        asm.and_bytes(Memory::addr(0x402000, OperandSize::Bit64), Reg64::RCX).unwrap(),
         [0x48, 0x21, 0x0C, 0x25, 0x00, 0x20, 0x40, 0x00]
     );
     assert_eq!(
-        Assembler::sub_bytes(Reg64::R14, Memory::reg(Reg64::R12, OperandSize::Bit64)).unwrap(),
+        asm.sub_bytes(Reg64::R14, Memory::reg(Reg64::R12, OperandSize::Bit64)).unwrap(),
         [0x4D, 0x2B, 0x34, 0x24]
     );
     assert_eq!(
-        Assembler::xor_bytes(Memory::reg(Reg64::RBP, OperandSize::Bit32), Reg32::R15D).unwrap(),
+        asm.xor_bytes(Memory::reg(Reg64::RBP, OperandSize::Bit32), Reg32::R15D).unwrap(),
         [0x44, 0x31, 0x7D, 0x00]
     );
     assert_eq!(
-        Assembler::cmp_bytes(Reg8::R11B, Memory::reg(Reg64::R12, OperandSize::Bit8)).unwrap(),
+        asm.cmp_bytes(Reg8::R11B, Memory::reg(Reg64::R12, OperandSize::Bit8)).unwrap(),
         [0x45, 0x3A, 0x1C, 0x24]
     );
     assert_eq!(
-        Assembler::cmp_bytes(Memory::reg(Reg64::RSP, OperandSize::Bit8), Reg8::SPL).unwrap(),
+        asm.cmp_bytes(Memory::reg(Reg64::RSP, OperandSize::Bit8), Reg8::SPL).unwrap(),
         [0x40, 0x38, 0x24, 0x24]
     );
 
     // 8-bit mem <- imm with /4..=/7 MUST NOT emit a 0x40 REX byte
     assert_eq!(
-        Assembler::and_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit8), Immediate::Unsigned(0x0F))
+        asm.and_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit8), Immediate::Unsigned(0x0F))
             .unwrap(),
         [0x80, 0x20, 0x0F]
     );
     assert_eq!(
-        Assembler::sub_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit8), Immediate::Unsigned(0x01))
+        asm.sub_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit8), Immediate::Unsigned(0x01))
             .unwrap(),
         [0x80, 0x28, 0x01]
     );
     assert_eq!(
-        Assembler::xor_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit8), Immediate::Unsigned(0x01))
+        asm.xor_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit8), Immediate::Unsigned(0x01))
             .unwrap(),
         [0x80, 0x30, 0x01]
     );
     assert_eq!(
-        Assembler::cmp_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit8), Immediate::Unsigned(0x01))
+        asm.cmp_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit8), Immediate::Unsigned(0x01))
             .unwrap(),
         [0x80, 0x38, 0x01]
     );
 
     // 64-bit / 32-bit / 16-bit mem <- imm
     assert_eq!(
-        Assembler::sub_bytes(
+        asm.sub_bytes(
             Memory::reg(Reg64::R11, OperandSize::Bit64),
             Immediate::Unsigned((i32::MIN as i64) as u64)
         )
@@ -459,7 +448,7 @@ fn test_all_alu_mem() {
         [0x49, 0x81, 0x2B, 0x00, 0x00, 0x00, 0x80]
     );
     assert_eq!(
-        Assembler::xor_bytes(
+        asm.xor_bytes(
             Memory::reg(Reg64::R12, OperandSize::Bit32),
             Immediate::Unsigned(0xDEAD_BEEF)
         )
@@ -467,58 +456,53 @@ fn test_all_alu_mem() {
         [0x41, 0x81, 0x34, 0x24, 0xEF, 0xBE, 0xAD, 0xDE]
     );
     assert_eq!(
-        Assembler::cmp_bytes(
-            Memory::addr(0x401000, OperandSize::Bit16),
-            Immediate::Unsigned(0x1234)
-        )
-        .unwrap(),
+        asm.cmp_bytes(Memory::addr(0x401000, OperandSize::Bit16), Immediate::Unsigned(0x1234))
+            .unwrap(),
         [0x66, 0x81, 0x3C, 0x25, 0x00, 0x10, 0x40, 0x00, 0x34, 0x12]
     );
 }
 
 #[test]
 fn test_error_cases() {
+    let asm = Assembler::x86_64();
     // Size mismatches
     assert_eq!(
-        Assembler::sub_bytes(Reg16::AX, Reg8::AL),
+        asm.sub_bytes(Reg16::AX, Reg8::AL),
         Err(AsmError::SizeMismatch { dst: OperandSize::Bit16, src: OperandSize::Bit8 })
     );
     assert_eq!(
-        Assembler::xor_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit8), Reg16::AX),
+        asm.xor_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit8), Reg16::AX),
         Err(AsmError::SizeMismatch { dst: OperandSize::Bit8, src: OperandSize::Bit16 })
     );
     assert_eq!(
-        Assembler::cmp_bytes(Reg64::RAX, Memory::reg(Reg64::RBX, OperandSize::Bit32)),
+        asm.cmp_bytes(Reg64::RAX, Memory::reg(Reg64::RBX, OperandSize::Bit32)),
         Err(AsmError::SizeMismatch { dst: OperandSize::Bit64, src: OperandSize::Bit32 })
     );
 
     // Immediate bounds for Bit8, Bit16, Bit32, Bit64
     assert_eq!(
-        Assembler::or_bytes(Reg8::AL, Immediate::Unsigned(0x100)),
+        asm.or_bytes(Reg8::AL, Immediate::Unsigned(0x100)),
         Err(AsmError::ImmediateOutOfRange {
             size: OperandSize::Bit8,
             value: Immediate::Unsigned(0x100)
         })
     );
     assert_eq!(
-        Assembler::and_bytes(Reg16::AX, Immediate::Unsigned(0x1_0000)),
+        asm.and_bytes(Reg16::AX, Immediate::Unsigned(0x1_0000)),
         Err(AsmError::ImmediateOutOfRange {
             size: OperandSize::Bit16,
             value: Immediate::Unsigned(0x1_0000)
         })
     );
     assert_eq!(
-        Assembler::adc_bytes(Reg32::EAX, Immediate::Unsigned(0x1_0000_0000)),
+        asm.adc_bytes(Reg32::EAX, Immediate::Unsigned(0x1_0000_0000)),
         Err(AsmError::ImmediateOutOfRange {
             size: OperandSize::Bit32,
             value: Immediate::Unsigned(0x1_0000_0000)
         })
     );
     assert_eq!(
-        Assembler::sbb_bytes(
-            Memory::reg(Reg64::RAX, OperandSize::Bit16),
-            Immediate::Unsigned(0x1_0000)
-        ),
+        asm.sbb_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit16), Immediate::Unsigned(0x1_0000)),
         Err(AsmError::ImmediateOutOfRange {
             size: OperandSize::Bit16,
             value: Immediate::Unsigned(0x1_0000)
@@ -527,28 +511,28 @@ fn test_error_cases() {
 
     // Invalid operand combinations (Imm as dst, Mem->Mem)
     assert_eq!(
-        Assembler::mov_bytes(Immediate::Unsigned(0x1), Reg64::RAX),
+        asm.mov_bytes(Immediate::Unsigned(0x1), Reg64::RAX),
         Err(AsmError::UnsupportedOperands {
             dst: Operand::Imm(Immediate::Unsigned(0x1)),
             src: Operand::from(Reg64::RAX),
         })
     );
     assert_eq!(
-        Assembler::add_bytes(Immediate::Unsigned(0x1), Memory::reg(Reg64::RAX, OperandSize::Bit64)),
+        asm.add_bytes(Immediate::Unsigned(0x1), Memory::reg(Reg64::RAX, OperandSize::Bit64)),
         Err(AsmError::UnsupportedOperands {
             dst: Operand::Imm(Immediate::Unsigned(0x1)),
             src: Operand::Mem(Memory::reg(Reg64::RAX, OperandSize::Bit64)),
         })
     );
     assert_eq!(
-        Assembler::sub_bytes(Immediate::Unsigned(0x1), Immediate::Unsigned(0x2)),
+        asm.sub_bytes(Immediate::Unsigned(0x1), Immediate::Unsigned(0x2)),
         Err(AsmError::UnsupportedOperands {
             dst: Operand::Imm(Immediate::Unsigned(0x1)),
             src: Operand::Imm(Immediate::Unsigned(0x2)),
         })
     );
     assert_eq!(
-        Assembler::cmp_bytes(
+        asm.cmp_bytes(
             Memory::reg(Reg64::RAX, OperandSize::Bit64),
             Memory::reg(Reg64::RBX, OperandSize::Bit64)
         ),
@@ -561,59 +545,602 @@ fn test_error_cases() {
 
 #[test]
 fn test_signed_immediates() {
+    let asm = Assembler::x86_64();
     assert_eq!(
-        Assembler::add_bytes(Reg64::RAX, Immediate::Signed(-1)).unwrap(),
+        asm.add_bytes(Reg64::RAX, Immediate::Signed(-1)).unwrap(),
         [0x48, 0x81, 0xC0, 0xFF, 0xFF, 0xFF, 0xFF]
     );
     assert_eq!(
-        Assembler::add_bytes(Reg32::EAX, Immediate::Signed(-1)).unwrap(),
+        asm.add_bytes(Reg32::EAX, Immediate::Signed(-1)).unwrap(),
         [0x81, 0xC0, 0xFF, 0xFF, 0xFF, 0xFF]
     );
     assert_eq!(
-        Assembler::sub_bytes(Reg16::AX, Immediate::Signed(-2)).unwrap(),
+        asm.sub_bytes(Reg16::AX, Immediate::Signed(-2)).unwrap(),
         [0x66, 0x81, 0xE8, 0xFE, 0xFF]
     );
-    assert_eq!(Assembler::mov_bytes(Reg8::AL, Immediate::Signed(-1)).unwrap(), [0xB0, 0xFF]);
+    assert_eq!(asm.mov_bytes(Reg8::AL, Immediate::Signed(-1)).unwrap(), [0xB0, 0xFF]);
+    assert_eq!(asm.mov_bytes(Reg8::SIL, Immediate::Signed(-128)).unwrap(), [0x40, 0xB6, 0x80]);
     assert_eq!(
-        Assembler::mov_bytes(Reg8::SIL, Immediate::Signed(-128)).unwrap(),
-        [0x40, 0xB6, 0x80]
-    );
-    assert_eq!(
-        Assembler::mov_bytes(Reg64::RAX, Immediate::Signed(i64::MIN)).unwrap(),
+        asm.mov_bytes(Reg64::RAX, Immediate::Signed(i64::MIN)).unwrap(),
         [0x48, 0xB8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80]
     );
     assert_eq!(
-        Assembler::add_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit8), Immediate::Signed(-5))
-            .unwrap(),
+        asm.add_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit8), Immediate::Signed(-5)).unwrap(),
         [0x80, 0x00, 0xFB]
     );
 
     assert_eq!(
-        Assembler::add_bytes(Reg8::AL, Immediate::Signed(-129)),
+        asm.add_bytes(Reg8::AL, Immediate::Signed(-129)),
         Err(AsmError::ImmediateOutOfRange {
             size: OperandSize::Bit8,
             value: Immediate::Signed(-129),
         })
     );
     assert_eq!(
-        Assembler::mov_bytes(Reg16::AX, Immediate::Signed(i16::MIN as i64 - 1)),
+        asm.mov_bytes(Reg16::AX, Immediate::Signed(i16::MIN as i64 - 1)),
         Err(AsmError::ImmediateOutOfRange {
             size: OperandSize::Bit16,
             value: Immediate::Signed(i16::MIN as i64 - 1),
         })
     );
     assert_eq!(
-        Assembler::sub_bytes(Reg32::EAX, Immediate::Signed(i32::MIN as i64 - 1)),
+        asm.sub_bytes(Reg32::EAX, Immediate::Signed(i32::MIN as i64 - 1)),
         Err(AsmError::ImmediateOutOfRange {
             size: OperandSize::Bit32,
             value: Immediate::Signed(i32::MIN as i64 - 1),
         })
     );
     assert_eq!(
-        Assembler::add_bytes(Reg64::RAX, Immediate::Signed(i32::MIN as i64 - 1)),
+        asm.add_bytes(Reg64::RAX, Immediate::Signed(i32::MIN as i64 - 1)),
         Err(AsmError::ImmediateOutOfRange {
             size: OperandSize::Bit64,
             value: Immediate::Signed(i32::MIN as i64 - 1),
         })
+    );
+}
+
+#[test]
+fn test_x64_addr32_prefix() {
+    let asm = Assembler::x86_64();
+    assert_eq!(
+        asm.mov_bytes(Reg64::RAX, Memory::reg(Reg32::EAX, OperandSize::Bit64)).unwrap(),
+        [0x67, 0x48, 0x8B, 0x00]
+    );
+    assert_eq!(
+        asm.mov_bytes(Memory::reg(Reg32::R8D, OperandSize::Bit16), Reg16::R9W).unwrap(),
+        [0x67, 0x66, 0x45, 0x89, 0x08]
+    );
+    assert_eq!(
+        asm.mov_bytes(Memory::reg(Reg32::R12D, OperandSize::Bit32), Reg32::EAX).unwrap(),
+        [0x67, 0x41, 0x89, 0x04, 0x24]
+    );
+    assert_eq!(
+        asm.mov_bytes(Reg64::RAX, Memory::reg(Reg32::EBP, OperandSize::Bit64)).unwrap(),
+        [0x67, 0x48, 0x8B, 0x45, 0x00]
+    );
+    assert_eq!(
+        asm.mov_bytes(Reg64::RAX, Memory::reg(Reg16::AX, OperandSize::Bit64)),
+        Err(AsmError::UnsupportedInMode {
+            arch: Arch::X86_64,
+            operand: Operand::Mem(Memory::reg(Reg16::AX, OperandSize::Bit64)),
+        })
+    );
+    assert_eq!(
+        asm.mov_bytes(Reg64::RAX, Memory::reg(Reg8::AL, OperandSize::Bit64)),
+        Err(AsmError::UnsupportedInMode {
+            arch: Arch::X86_64,
+            operand: Operand::Mem(Memory::reg(Reg8::AL, OperandSize::Bit64)),
+        })
+    );
+}
+
+#[test]
+fn test_x86_mode() {
+    let asm = Assembler::x86();
+    assert_eq!(asm.mov_bytes(Reg32::EAX, Reg32::EBX).unwrap(), [0x89, 0xD8]);
+    assert_eq!(asm.mov_bytes(Reg16::AX, Reg16::BX).unwrap(), [0x66, 0x89, 0xD8]);
+    assert_eq!(asm.mov_bytes(Reg8::AL, Reg8::BL).unwrap(), [0x88, 0xD8]);
+    assert_eq!(
+        asm.mov_bytes(Reg32::EBX, Memory::addr(0x401000, OperandSize::Bit32)).unwrap(),
+        [0x8B, 0x1D, 0x00, 0x10, 0x40, 0x00]
+    );
+    assert_eq!(
+        asm.mov_bytes(Memory::reg(Reg32::ESP, OperandSize::Bit32), Reg32::EAX).unwrap(),
+        [0x89, 0x04, 0x24]
+    );
+    assert_eq!(
+        asm.mov_bytes(Reg32::EAX, Memory::reg(Reg32::EBP, OperandSize::Bit32)).unwrap(),
+        [0x8B, 0x45, 0x00]
+    );
+    assert_eq!(
+        asm.mov_bytes(Memory::addr(0x401000, OperandSize::Bit32), Immediate::Unsigned(0x1))
+            .unwrap(),
+        [0xC7, 0x05, 0x00, 0x10, 0x40, 0x00, 0x01, 0x00, 0x00, 0x00]
+    );
+    assert_eq!(
+        asm.add_bytes(Reg32::EAX, Immediate::Signed(-1)).unwrap(),
+        [0x81, 0xC0, 0xFF, 0xFF, 0xFF, 0xFF]
+    );
+    assert_eq!(
+        asm.sub_bytes(Memory::addr(0x401000, OperandSize::Bit16), Reg16::CX).unwrap(),
+        [0x66, 0x29, 0x0D, 0x00, 0x10, 0x40, 0x00]
+    );
+    assert_eq!(
+        asm.xor_bytes(Memory::reg(Reg32::EDI, OperandSize::Bit8), Immediate::Unsigned(0x55))
+            .unwrap(),
+        [0x80, 0x37, 0x55]
+    );
+}
+
+#[test]
+fn test_x86_mode_errors() {
+    let asm = Assembler::x86();
+    assert_eq!(
+        asm.mov_bytes(Reg64::RAX, Reg64::RBX),
+        Err(AsmError::UnsupportedInMode { arch: Arch::X86, operand: Operand::from(Reg64::RAX) })
+    );
+    assert_eq!(
+        asm.add_bytes(Reg32::EAX, Reg32::R8D),
+        Err(AsmError::UnsupportedInMode { arch: Arch::X86, operand: Operand::from(Reg32::R8D) })
+    );
+    assert_eq!(
+        asm.mov_bytes(Reg16::R8W, Reg16::AX),
+        Err(AsmError::UnsupportedInMode { arch: Arch::X86, operand: Operand::from(Reg16::R8W) })
+    );
+    assert_eq!(
+        asm.mov_bytes(Reg8::R8B, Reg8::AL),
+        Err(AsmError::UnsupportedInMode { arch: Arch::X86, operand: Operand::from(Reg8::R8B) })
+    );
+    assert_eq!(
+        asm.mov_bytes(Reg8::SIL, Reg8::AL),
+        Err(AsmError::UnsupportedInMode { arch: Arch::X86, operand: Operand::from(Reg8::SIL) })
+    );
+    assert_eq!(
+        asm.mov_bytes(Memory::addr(0x401000, OperandSize::Bit64), Immediate::Unsigned(0x1)),
+        Err(AsmError::UnsupportedInMode {
+            arch: Arch::X86,
+            operand: Operand::Mem(Memory::addr(0x401000, OperandSize::Bit64)),
+        })
+    );
+    assert_eq!(
+        asm.mov_bytes(Reg32::EAX, Memory::reg(Reg64::RAX, OperandSize::Bit32)),
+        Err(AsmError::UnsupportedInMode {
+            arch: Arch::X86,
+            operand: Operand::Mem(Memory::reg(Reg64::RAX, OperandSize::Bit32)),
+        })
+    );
+    assert_eq!(
+        asm.mov_bytes(Reg32::EAX, Memory::reg(Reg32::R8D, OperandSize::Bit32)),
+        Err(AsmError::UnsupportedInMode {
+            arch: Arch::X86,
+            operand: Operand::Mem(Memory::reg(Reg32::R8D, OperandSize::Bit32)),
+        })
+    );
+    assert_eq!(
+        asm.mov_bytes(Reg32::EAX, Memory::reg(Reg16::AX, OperandSize::Bit32)),
+        Err(AsmError::UnsupportedInMode {
+            arch: Arch::X86,
+            operand: Operand::Mem(Memory::reg(Reg16::AX, OperandSize::Bit32)),
+        })
+    );
+}
+
+#[test]
+fn test_x86_alu_and_mem() {
+    let asm = Assembler::x86();
+
+    // reg, reg across ALU ops & widths
+    assert_eq!(asm.or_bytes(Reg32::ECX, Reg32::EDX).unwrap(), [0x09, 0xD1]);
+    assert_eq!(asm.adc_bytes(Reg16::AX, Reg16::BX).unwrap(), [0x66, 0x11, 0xD8]);
+    assert_eq!(asm.sbb_bytes(Reg8::CL, Reg8::DL).unwrap(), [0x18, 0xD1]);
+    assert_eq!(asm.and_bytes(Reg32::ESI, Reg32::EDI).unwrap(), [0x21, 0xFE]);
+    assert_eq!(asm.xor_bytes(Reg32::EDI, Reg32::EDI).unwrap(), [0x31, 0xFF]);
+    assert_eq!(asm.cmp_bytes(Reg32::EAX, Reg32::ESP).unwrap(), [0x39, 0xE0]);
+
+    // reg, imm in 32-bit mode
+    assert_eq!(
+        asm.sub_bytes(Reg32::ESP, Immediate::Unsigned(0x20)).unwrap(),
+        [0x81, 0xEC, 0x20, 0x00, 0x00, 0x00]
+    );
+    assert_eq!(
+        asm.cmp_bytes(Reg16::AX, Immediate::Unsigned(0x1234)).unwrap(),
+        [0x66, 0x81, 0xF8, 0x34, 0x12]
+    );
+    assert_eq!(asm.and_bytes(Reg8::AL, Immediate::Unsigned(0x0F)).unwrap(), [0x80, 0xE0, 0x0F]);
+    assert_eq!(
+        asm.or_bytes(Reg32::EAX, Immediate::Signed(-1)).unwrap(),
+        [0x81, 0xC8, 0xFF, 0xFF, 0xFF, 0xFF]
+    );
+
+    // mem, reg and reg, mem across [ESP], [EBP], and [Addr32]
+    assert_eq!(
+        asm.adc_bytes(Reg32::EAX, Memory::reg(Reg32::EBP, OperandSize::Bit32)).unwrap(),
+        [0x13, 0x45, 0x00]
+    );
+    assert_eq!(
+        asm.sbb_bytes(Memory::addr(0x402000, OperandSize::Bit16), Reg16::DX).unwrap(),
+        [0x66, 0x19, 0x15, 0x00, 0x20, 0x40, 0x00]
+    );
+    assert_eq!(
+        asm.cmp_bytes(Reg8::BL, Memory::reg(Reg32::ESP, OperandSize::Bit8)).unwrap(),
+        [0x3A, 0x1C, 0x24]
+    );
+    assert_eq!(
+        asm.or_bytes(Memory::reg(Reg32::EBP, OperandSize::Bit8), Reg8::CL).unwrap(),
+        [0x08, 0x4D, 0x00]
+    );
+    assert_eq!(
+        asm.and_bytes(Reg16::CX, Memory::addr(0x401000, OperandSize::Bit16)).unwrap(),
+        [0x66, 0x23, 0x0D, 0x00, 0x10, 0x40, 0x00]
+    );
+
+    // mem, imm in 32-bit mode
+    assert_eq!(
+        asm.add_bytes(Memory::reg(Reg32::ESP, OperandSize::Bit32), Immediate::Unsigned(4)).unwrap(),
+        [0x81, 0x04, 0x24, 0x04, 0x00, 0x00, 0x00]
+    );
+    assert_eq!(
+        asm.sub_bytes(Memory::reg(Reg32::EBP, OperandSize::Bit16), Immediate::Unsigned(2)).unwrap(),
+        [0x66, 0x81, 0x6D, 0x00, 0x02, 0x00]
+    );
+    assert_eq!(
+        asm.cmp_bytes(Memory::addr(0x401000, OperandSize::Bit8), Immediate::Signed(-1)).unwrap(),
+        [0x80, 0x3D, 0x00, 0x10, 0x40, 0x00, 0xFF]
+    );
+    assert_eq!(
+        asm.xor_bytes(Memory::addr(0x402000, OperandSize::Bit32), Immediate::Signed(-1)).unwrap(),
+        [0x81, 0x35, 0x00, 0x20, 0x40, 0x00, 0xFF, 0xFF, 0xFF, 0xFF]
+    );
+
+    // 32-bit error checks
+    assert_eq!(
+        asm.add_bytes(Reg32::EAX, Reg16::BX),
+        Err(AsmError::SizeMismatch { dst: OperandSize::Bit32, src: OperandSize::Bit16 })
+    );
+    assert_eq!(
+        asm.mov_bytes(Reg8::AL, Reg8::DIL),
+        Err(AsmError::UnsupportedInMode { arch: Arch::X86, operand: Operand::from(Reg8::DIL) })
+    );
+    assert_eq!(
+        asm.mov_bytes(Reg32::EAX, Memory::reg(Reg8::AL, OperandSize::Bit32)),
+        Err(AsmError::UnsupportedInMode {
+            arch: Arch::X86,
+            operand: Operand::Mem(Memory::reg(Reg8::AL, OperandSize::Bit32)),
+        })
+    );
+}
+
+#[test]
+fn test_signed_immediates_extended() {
+    let asm64 = Assembler::x86_64();
+    let asm32 = Assembler::x86();
+
+    // Exact signed min/max bounds for Bit8, Bit16, Bit32, Bit64
+    assert_eq!(asm32.mov_bytes(Reg8::AL, Immediate::Signed(i8::MIN as i64)).unwrap(), [0xB0, 0x80]);
+    assert_eq!(asm32.mov_bytes(Reg8::AL, Immediate::Signed(i8::MAX as i64)).unwrap(), [0xB0, 0x7F]);
+    assert_eq!(
+        asm32.mov_bytes(Reg16::AX, Immediate::Signed(i16::MIN as i64)).unwrap(),
+        [0x66, 0xB8, 0x00, 0x80]
+    );
+    assert_eq!(
+        asm32.mov_bytes(Reg16::AX, Immediate::Signed(i16::MAX as i64)).unwrap(),
+        [0x66, 0xB8, 0xFF, 0x7F]
+    );
+    assert_eq!(
+        asm32.mov_bytes(Reg32::EAX, Immediate::Signed(i32::MIN as i64)).unwrap(),
+        [0xB8, 0x00, 0x00, 0x00, 0x80]
+    );
+    assert_eq!(
+        asm32.mov_bytes(Reg32::EAX, Immediate::Signed(i32::MAX as i64)).unwrap(),
+        [0xB8, 0xFF, 0xFF, 0xFF, 0x7F]
+    );
+    assert_eq!(
+        asm64.mov_bytes(Reg64::RAX, Immediate::Signed(i64::MAX)).unwrap(),
+        [0x48, 0xB8, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F]
+    );
+    assert_eq!(
+        asm64.mov_bytes(Reg64::RAX, Immediate::Signed(-1)).unwrap(),
+        [0x48, 0xB8, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]
+    );
+
+    // Positive overflow past signed MAX (i8::MAX + 1, i16::MAX + 1, i32::MAX + 1)
+    assert_eq!(
+        asm32.add_bytes(Reg8::AL, Immediate::Signed(i8::MAX as i64 + 1)),
+        Err(AsmError::ImmediateOutOfRange {
+            size: OperandSize::Bit8,
+            value: Immediate::Signed(128),
+        })
+    );
+    assert_eq!(
+        asm32.mov_bytes(Reg16::AX, Immediate::Signed(i16::MAX as i64 + 1)),
+        Err(AsmError::ImmediateOutOfRange {
+            size: OperandSize::Bit16,
+            value: Immediate::Signed(32768),
+        })
+    );
+    assert_eq!(
+        asm32.sub_bytes(Reg32::EAX, Immediate::Signed(i32::MAX as i64 + 1)),
+        Err(AsmError::ImmediateOutOfRange {
+            size: OperandSize::Bit32,
+            value: Immediate::Signed(i32::MAX as i64 + 1),
+        })
+    );
+    assert_eq!(
+        asm64.add_bytes(Reg64::RAX, Immediate::Signed(i32::MAX as i64 + 1)),
+        Err(AsmError::ImmediateOutOfRange {
+            size: OperandSize::Bit64,
+            value: Immediate::Signed(i32::MAX as i64 + 1),
+        })
+    );
+    assert_eq!(
+        asm64.mov_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit64), Immediate::Signed(i64::MIN)),
+        Err(AsmError::ImmediateOutOfRange {
+            size: OperandSize::Bit64,
+            value: Immediate::Signed(i64::MIN),
+        })
+    );
+
+    // Negative immediates with memory operands in X86 and X86_64
+    assert_eq!(
+        asm64
+            .mov_bytes(Memory::reg(Reg64::RSP, OperandSize::Bit64), Immediate::Signed(-1))
+            .unwrap(),
+        [0x48, 0xC7, 0x04, 0x24, 0xFF, 0xFF, 0xFF, 0xFF]
+    );
+    assert_eq!(
+        asm32
+            .mov_bytes(Memory::reg(Reg32::EBP, OperandSize::Bit32), Immediate::Signed(-100))
+            .unwrap(),
+        [0xC7, 0x45, 0x00, 0x9C, 0xFF, 0xFF, 0xFF]
+    );
+    assert_eq!(
+        asm64
+            .cmp_bytes(
+                Memory::addr(0x401000, OperandSize::Bit16),
+                Immediate::Signed(i16::MIN as i64)
+            )
+            .unwrap(),
+        [0x66, 0x81, 0x3C, 0x25, 0x00, 0x10, 0x40, 0x00, 0x00, 0x80]
+    );
+    assert_eq!(
+        asm64
+            .sbb_bytes(
+                Memory::reg(Reg64::R12, OperandSize::Bit8),
+                Immediate::Signed(i8::MIN as i64)
+            )
+            .unwrap(),
+        [0x41, 0x80, 0x1C, 0x24, 0x80]
+    );
+}
+
+#[test]
+fn test_nop_retn_and_test() {
+    let asm64 = Assembler::x86_64();
+    let asm32 = Assembler::x86();
+
+    assert_eq!(asm64.nop_bytes().unwrap(), [0x90]);
+    assert_eq!(asm32.nop_bytes().unwrap(), [0x90]);
+
+    assert_eq!(asm64.retn_bytes(None).unwrap(), [0xC3]);
+    assert_eq!(asm32.retn_bytes(None).unwrap(), [0xC3]);
+    assert_eq!(asm64.retn_bytes(Some(0x10)).unwrap(), [0xC2, 0x10, 0x00]);
+    assert_eq!(asm32.retn_bytes(Some(0x0C)).unwrap(), [0xC2, 0x0C, 0x00]);
+
+    // test reg, reg & test mem, reg & test reg, mem & test reg/mem, imm
+    assert_eq!(asm64.test_bytes(Reg64::RAX, Reg64::RAX).unwrap(), [0x48, 0x85, 0xC0]);
+    assert_eq!(asm64.test_bytes(Reg32::R8D, Reg32::R9D).unwrap(), [0x45, 0x85, 0xC8]);
+    assert_eq!(asm32.test_bytes(Reg16::AX, Reg16::BX).unwrap(), [0x66, 0x85, 0xD8]);
+    assert_eq!(asm64.test_bytes(Reg8::SIL, Reg8::AL).unwrap(), [0x40, 0x84, 0xC6]);
+    assert_eq!(
+        asm64.test_bytes(Reg64::RAX, Memory::reg(Reg64::RBX, OperandSize::Bit64)).unwrap(),
+        [0x48, 0x85, 0x03]
+    );
+    assert_eq!(
+        asm64.test_bytes(Memory::reg(Reg64::RBX, OperandSize::Bit64), Reg64::RAX).unwrap(),
+        [0x48, 0x85, 0x03]
+    );
+    assert_eq!(
+        asm32
+            .test_bytes(Memory::reg(Reg32::ESP, OperandSize::Bit8), Immediate::Unsigned(0x80))
+            .unwrap(),
+        [0xF6, 0x04, 0x24, 0x80]
+    );
+    assert_eq!(
+        asm64.test_bytes(Reg64::RAX, Immediate::Signed(-1)).unwrap(),
+        [0x48, 0xF7, 0xC0, 0xFF, 0xFF, 0xFF, 0xFF]
+    );
+}
+
+#[test]
+fn test_push_pop() {
+    let asm64 = Assembler::x86_64();
+    let asm32 = Assembler::x86();
+
+    // Register push/pop in x86_64 (no REX.W!)
+    assert_eq!(asm64.push_bytes(Reg64::RAX).unwrap(), [0x50]);
+    assert_eq!(asm64.push_bytes(Reg64::R8).unwrap(), [0x41, 0x50]);
+    assert_eq!(asm64.push_bytes(Reg16::BX).unwrap(), [0x66, 0x53]);
+    assert_eq!(asm64.pop_bytes(Reg64::RAX).unwrap(), [0x58]);
+    assert_eq!(asm64.pop_bytes(Reg64::R12).unwrap(), [0x41, 0x5C]);
+    assert_eq!(asm64.pop_bytes(Reg16::R15W).unwrap(), [0x66, 0x41, 0x5F]);
+
+    // Register push/pop in 32-bit x86
+    assert_eq!(asm32.push_bytes(Reg32::EAX).unwrap(), [0x50]);
+    assert_eq!(asm32.push_bytes(Reg16::AX).unwrap(), [0x66, 0x50]);
+    assert_eq!(asm32.pop_bytes(Reg32::EAX).unwrap(), [0x58]);
+
+    // Memory push/pop (no REX.W!)
+    assert_eq!(
+        asm64.push_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit64)).unwrap(),
+        [0xFF, 0x30]
+    );
+    assert_eq!(
+        asm64.push_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit16)).unwrap(),
+        [0x66, 0xFF, 0x30]
+    );
+    assert_eq!(
+        asm64.push_bytes(Memory::reg(Reg64::R12, OperandSize::Bit64)).unwrap(),
+        [0x41, 0xFF, 0x34, 0x24]
+    );
+    assert_eq!(
+        asm64.pop_bytes(Memory::reg(Reg64::RBP, OperandSize::Bit64)).unwrap(),
+        [0x8F, 0x45, 0x00]
+    );
+    assert_eq!(
+        asm64.pop_bytes(Memory::reg(Reg64::R8, OperandSize::Bit16)).unwrap(),
+        [0x66, 0x41, 0x8F, 0x00]
+    );
+    assert_eq!(
+        asm32.push_bytes(Memory::reg(Reg32::ESP, OperandSize::Bit32)).unwrap(),
+        [0xFF, 0x34, 0x24]
+    );
+    assert_eq!(
+        asm32.pop_bytes(Memory::addr(0x401000, OperandSize::Bit32)).unwrap(),
+        [0x8F, 0x05, 0x00, 0x10, 0x40, 0x00]
+    );
+
+    // Immediate push (0x6A for signed i8 vs 0x68 for imm32)
+    assert_eq!(asm64.push_bytes(Immediate::Unsigned(127)).unwrap(), [0x6A, 0x7F]);
+    assert_eq!(asm64.push_bytes(Immediate::Signed(-128)).unwrap(), [0x6A, 0x80]);
+    assert_eq!(asm64.push_bytes(Immediate::Unsigned(128)).unwrap(), [0x68, 0x80, 0x00, 0x00, 0x00]);
+    assert_eq!(
+        asm64.push_bytes(Immediate::Unsigned(0x12345678)).unwrap(),
+        [0x68, 0x78, 0x56, 0x34, 0x12]
+    );
+    assert_eq!(
+        asm32.push_bytes(Immediate::Unsigned(0x8000_0000)).unwrap(),
+        [0x68, 0x00, 0x00, 0x00, 0x80]
+    );
+
+    // Error cases
+    assert_eq!(
+        asm64.push_bytes(Immediate::Unsigned(0x8000_0000)),
+        Err(AsmError::ImmediateOutOfRange {
+            size: OperandSize::Bit64,
+            value: Immediate::Unsigned(0x8000_0000),
+        })
+    );
+    assert_eq!(
+        asm64.pop_bytes(Immediate::Unsigned(1)),
+        Err(AsmError::UnsupportedOperand { operand: Operand::Imm(Immediate::Unsigned(1)) })
+    );
+    assert_eq!(
+        asm64.push_bytes(Reg8::AL),
+        Err(AsmError::UnsupportedOperand { operand: Operand::from(Reg8::AL) })
+    );
+    assert_eq!(
+        asm64.push_bytes(Reg32::EAX),
+        Err(AsmError::UnsupportedInMode { arch: Arch::X86_64, operand: Operand::from(Reg32::EAX) })
+    );
+    assert_eq!(
+        asm32.pop_bytes(Reg64::RAX),
+        Err(AsmError::UnsupportedInMode { arch: Arch::X86, operand: Operand::from(Reg64::RAX) })
+    );
+}
+
+#[test]
+fn test_movups() {
+    let asm64 = Assembler::x86_64();
+    let asm32 = Assembler::x86();
+
+    // xmm, xmm
+    assert_eq!(asm64.movups_bytes(RegXmm::XMM0, RegXmm::XMM1).unwrap(), [0x0F, 0x10, 0xC1]);
+    assert_eq!(asm64.movups_bytes(RegXmm::XMM0, RegXmm::XMM8).unwrap(), [0x41, 0x0F, 0x10, 0xC0]);
+    assert_eq!(asm64.movups_bytes(RegXmm::XMM8, RegXmm::XMM0).unwrap(), [0x44, 0x0F, 0x10, 0xC0]);
+    assert_eq!(asm64.movups_bytes(RegXmm::XMM8, RegXmm::XMM15).unwrap(), [0x45, 0x0F, 0x10, 0xC7]);
+    assert_eq!(asm32.movups_bytes(RegXmm::XMM0, RegXmm::XMM1).unwrap(), [0x0F, 0x10, 0xC1]);
+
+    // xmm <-> mem in x86_64
+    assert_eq!(
+        asm64.movups_bytes(RegXmm::XMM0, Memory::reg(Reg64::RAX, OperandSize::Bit128)).unwrap(),
+        [0x0F, 0x10, 0x00]
+    );
+    assert_eq!(
+        asm64.movups_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit128), RegXmm::XMM0).unwrap(),
+        [0x0F, 0x11, 0x00]
+    );
+    assert_eq!(
+        asm64.movups_bytes(RegXmm::XMM8, Memory::reg(Reg64::RSP, OperandSize::Bit128)).unwrap(),
+        [0x44, 0x0F, 0x10, 0x04, 0x24]
+    );
+    assert_eq!(
+        asm64.movups_bytes(Memory::reg(Reg64::R12, OperandSize::Bit128), RegXmm::XMM9).unwrap(),
+        [0x45, 0x0F, 0x11, 0x0C, 0x24]
+    );
+    assert_eq!(
+        asm64.movups_bytes(RegXmm::XMM7, Memory::reg(Reg32::EBP, OperandSize::Bit128)).unwrap(),
+        [0x67, 0x0F, 0x10, 0x7D, 0x00]
+    );
+    assert_eq!(
+        asm64.movups_bytes(RegXmm::XMM0, Memory::addr(0x401000, OperandSize::Bit128)).unwrap(),
+        [0x0F, 0x10, 0x04, 0x25, 0x00, 0x10, 0x40, 0x00]
+    );
+
+    // xmm <-> mem in 32-bit x86
+    assert_eq!(
+        asm32.movups_bytes(RegXmm::XMM0, Memory::reg(Reg32::ESP, OperandSize::Bit128)).unwrap(),
+        [0x0F, 0x10, 0x04, 0x24]
+    );
+    assert_eq!(
+        asm32.movups_bytes(Memory::addr(0x401000, OperandSize::Bit128), RegXmm::XMM7).unwrap(),
+        [0x0F, 0x11, 0x3D, 0x00, 0x10, 0x40, 0x00]
+    );
+
+    // Error cases (XMM8+ in x86, GPRs in movups, XMM in mov/add/push, size mismatch)
+    assert_eq!(
+        asm32.movups_bytes(RegXmm::XMM8, RegXmm::XMM0),
+        Err(AsmError::UnsupportedInMode { arch: Arch::X86, operand: Operand::from(RegXmm::XMM8) })
+    );
+    assert_eq!(
+        asm64.movups_bytes(Reg64::RAX, Reg64::RBX),
+        Err(AsmError::UnsupportedOperand { operand: Operand::from(Reg64::RAX) })
+    );
+    assert_eq!(
+        asm64.movups_bytes(RegXmm::XMM0, Memory::reg(Reg64::RAX, OperandSize::Bit64)),
+        Err(AsmError::SizeMismatch { dst: OperandSize::Bit128, src: OperandSize::Bit64 })
+    );
+    assert_eq!(
+        asm64.mov_bytes(RegXmm::XMM0, RegXmm::XMM1),
+        Err(AsmError::UnsupportedOperand { operand: Operand::from(RegXmm::XMM0) })
+    );
+    assert_eq!(
+        asm64.push_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit128)),
+        Err(AsmError::UnsupportedOperand {
+            operand: Operand::Mem(Memory::reg(Reg64::RAX, OperandSize::Bit128)),
+        })
+    );
+}
+
+#[test]
+fn test_push_pop_xmm() {
+    let asm64 = Assembler::x86_64();
+    let asm32 = Assembler::x86();
+
+    // x86_64: sub rsp, 16 + movups [rsp], xmm0
+    assert_eq!(
+        asm64.push_bytes(RegXmm::XMM0).unwrap(),
+        [0x48, 0x81, 0xEC, 0x10, 0x00, 0x00, 0x00, 0x0F, 0x11, 0x04, 0x24]
+    );
+    // x86_64: movups xmm8, [rsp] + add rsp, 16
+    assert_eq!(
+        asm64.pop_bytes(RegXmm::XMM8).unwrap(),
+        [0x44, 0x0F, 0x10, 0x04, 0x24, 0x48, 0x81, 0xC4, 0x10, 0x00, 0x00, 0x00]
+    );
+
+    // x86: sub esp, 16 + movups [esp], xmm0
+    assert_eq!(
+        asm32.push_bytes(RegXmm::XMM0).unwrap(),
+        [0x81, 0xEC, 0x10, 0x00, 0x00, 0x00, 0x0F, 0x11, 0x04, 0x24]
+    );
+    // x86: movups xmm0, [esp] + add esp, 16
+    assert_eq!(
+        asm32.pop_bytes(RegXmm::XMM0).unwrap(),
+        [0x0F, 0x10, 0x04, 0x24, 0x81, 0xC4, 0x10, 0x00, 0x00, 0x00]
+    );
+
+    // XMM8..XMM15 rejected in 32-bit mode
+    assert_eq!(
+        asm32.push_bytes(RegXmm::XMM8),
+        Err(AsmError::UnsupportedInMode { arch: Arch::X86, operand: Operand::from(RegXmm::XMM8) })
     );
 }

@@ -81,11 +81,32 @@ pub enum Reg8 {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RegXmm {
+    XMM0 = 0,
+    XMM1,
+    XMM2,
+    XMM3,
+    XMM4,
+    XMM5,
+    XMM6,
+    XMM7,
+    XMM8,
+    XMM9,
+    XMM10,
+    XMM11,
+    XMM12,
+    XMM13,
+    XMM14,
+    XMM15,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OperandSize {
     Bit8,
     Bit16,
     Bit32,
     Bit64,
+    Bit128,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,4 +148,5 @@ impl_reg_from!(
     Reg32 => OperandSize::Bit32,
     Reg16 => OperandSize::Bit16,
     Reg8 => OperandSize::Bit8,
+    RegXmm => OperandSize::Bit128,
 );
