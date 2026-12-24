@@ -1144,3 +1144,350 @@ fn test_push_pop_xmm() {
         Err(AsmError::UnsupportedInMode { arch: Arch::X86, operand: Operand::from(RegXmm::XMM8) })
     );
 }
+
+#[test]
+fn test_jmp() {
+    let asm64 = Assembler::x86_64();
+    let asm32 = Assembler::x86();
+
+    // Indirect reg jumps in x86_64
+    assert_eq!(asm64.jmp_indirect_bytes(Reg64::RAX).unwrap(), [0xFF, 0xE0]);
+    assert_eq!(asm64.jmp_indirect_bytes(Reg64::R11).unwrap(), [0x41, 0xFF, 0xE3]);
+
+    // Indirect memory jumps in x86_64
+    assert_eq!(
+        asm64.jmp_indirect_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit64)).unwrap(),
+        [0xFF, 0x20]
+    );
+    assert_eq!(
+        asm64.jmp_indirect_bytes(Memory::reg(Reg64::R12, OperandSize::Bit64)).unwrap(),
+        [0x41, 0xFF, 0x24, 0x24]
+    );
+    assert_eq!(
+        asm64.jmp_indirect_bytes(Memory::reg(Reg64::RBP, OperandSize::Bit64)).unwrap(),
+        [0xFF, 0x65, 0x00]
+    );
+    assert_eq!(
+        asm64.jmp_indirect_bytes(Memory::addr(0x401000, OperandSize::Bit64)).unwrap(),
+        [0xFF, 0x24, 0x25, 0x00, 0x10, 0x40, 0x00]
+    );
+    assert_eq!(
+        asm64.jmp_indirect_bytes(Memory::reg(Reg32::EAX, OperandSize::Bit64)).unwrap(),
+        [0x67, 0xFF, 0x20]
+    );
+
+    assert_eq!(asm32.jmp_indirect_bytes(Reg32::EAX).unwrap(), [0xFF, 0xE0]);
+    assert_eq!(asm32.jmp_indirect_bytes(Reg32::EBX).unwrap(), [0xFF, 0xE3]);
+    assert_eq!(
+        asm32.jmp_indirect_bytes(Memory::reg(Reg32::ESP, OperandSize::Bit32)).unwrap(),
+        [0xFF, 0x24, 0x24]
+    );
+    assert_eq!(
+        asm32.jmp_indirect_bytes(Memory::addr(0x401000, OperandSize::Bit32)).unwrap(),
+        [0xFF, 0x25, 0x00, 0x10, 0x40, 0x00]
+    );
+
+    // Error cases
+    assert_eq!(
+        asm64.jmp_indirect_bytes(Reg32::EAX),
+        Err(AsmError::UnsupportedInMode { arch: Arch::X86_64, operand: Operand::from(Reg32::EAX) })
+    );
+    assert_eq!(
+        asm64.jmp_indirect_bytes(Reg16::AX),
+        Err(AsmError::UnsupportedOperand { operand: Operand::from(Reg16::AX) })
+    );
+    assert_eq!(
+        asm64.jmp_indirect_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit32)),
+        Err(AsmError::UnsupportedInMode {
+            arch: Arch::X86_64,
+            operand: Operand::Mem(Memory::reg(Reg64::RAX, OperandSize::Bit32)),
+        })
+    );
+    assert_eq!(
+        asm32.jmp_indirect_bytes(Reg64::RAX),
+        Err(AsmError::UnsupportedInMode { arch: Arch::X86, operand: Operand::from(Reg64::RAX) })
+    );
+}
+
+#[test]
+fn test_jcc() {
+    let asm64 = Assembler::x86_64();
+    let asm32 = Assembler::x86();
+
+    // Short (rel8) forward and backward jumps, including extremes
+    assert_eq!(asm64.je_bytes(JumpOffset::Rel8(3)).unwrap(), [0x74, 0x03]);
+    assert_eq!(asm64.jne_bytes(JumpOffset::Rel8(-10)).unwrap(), [0x75, 0xF6]);
+    assert_eq!(asm64.jl_bytes(JumpOffset::Rel8(i8::MAX)).unwrap(), [0x7C, 0x7F]);
+    assert_eq!(asm64.jg_bytes(JumpOffset::Rel8(i8::MIN)).unwrap(), [0x7F, 0x80]);
+    assert_eq!(asm32.jz_bytes(JumpOffset::Rel8(0)).unwrap(), [0x74, 0x00]);
+
+    // Near (rel32) forward and backward jumps — explicit even when fitting in i8
+    assert_eq!(asm64.je_bytes(JumpOffset::Rel32(3)).unwrap(), [0x0F, 0x84, 0x03, 0x00, 0x00, 0x00]);
+    assert_eq!(
+        asm64.jne_bytes(JumpOffset::Rel32(-14)).unwrap(),
+        [0x0F, 0x85, 0xF2, 0xFF, 0xFF, 0xFF]
+    );
+    assert_eq!(
+        asm32.jge_bytes(JumpOffset::Rel32(0x12345678)).unwrap(),
+        [0x0F, 0x8D, 0x78, 0x56, 0x34, 0x12]
+    );
+    assert_eq!(
+        asm64.jbe_bytes(JumpOffset::Rel32(i32::MIN)).unwrap(),
+        [0x0F, 0x86, 0x00, 0x00, 0x00, 0x80]
+    );
+
+    // Every Condition code in both Rel8 and Rel32 forms
+    let all_conditions = [
+        (Condition::Overflow, 0x0),
+        (Condition::NotOverflow, 0x1),
+        (Condition::Below, 0x2),
+        (Condition::AboveOrEqual, 0x3),
+        (Condition::Equal, 0x4),
+        (Condition::NotEqual, 0x5),
+        (Condition::BelowOrEqual, 0x6),
+        (Condition::Above, 0x7),
+        (Condition::Sign, 0x8),
+        (Condition::NotSign, 0x9),
+        (Condition::Parity, 0xA),
+        (Condition::NotParity, 0xB),
+        (Condition::Less, 0xC),
+        (Condition::GreaterOrEqual, 0xD),
+        (Condition::LessOrEqual, 0xE),
+        (Condition::Greater, 0xF),
+    ];
+    for (cond, cc) in all_conditions {
+        assert_eq!(asm64.jcc_bytes(cond, JumpOffset::Rel8(0x10)).unwrap(), [0x70 + cc, 0x10]);
+        assert_eq!(
+            asm32.jcc_bytes(cond, JumpOffset::Rel32(0x01020304)).unwrap(),
+            [0x0F, 0x80 + cc, 0x04, 0x03, 0x02, 0x01]
+        );
+    }
+
+    // Mnemonic aliases map to the expected condition codes
+    assert_eq!(asm64.jo_bytes(JumpOffset::Rel8(1)).unwrap(), [0x70, 0x01]);
+    assert_eq!(asm64.jno_bytes(JumpOffset::Rel8(1)).unwrap(), [0x71, 0x01]);
+    assert_eq!(asm64.jb_bytes(JumpOffset::Rel8(1)).unwrap(), [0x72, 0x01]);
+    assert_eq!(asm64.jc_bytes(JumpOffset::Rel8(1)).unwrap(), [0x72, 0x01]);
+    assert_eq!(asm64.jnae_bytes(JumpOffset::Rel8(1)).unwrap(), [0x72, 0x01]);
+    assert_eq!(asm64.jae_bytes(JumpOffset::Rel8(1)).unwrap(), [0x73, 0x01]);
+    assert_eq!(asm64.jnb_bytes(JumpOffset::Rel8(1)).unwrap(), [0x73, 0x01]);
+    assert_eq!(asm64.jnc_bytes(JumpOffset::Rel8(1)).unwrap(), [0x73, 0x01]);
+    assert_eq!(asm64.jnz_bytes(JumpOffset::Rel8(1)).unwrap(), [0x75, 0x01]);
+    assert_eq!(asm64.jna_bytes(JumpOffset::Rel8(1)).unwrap(), [0x76, 0x01]);
+    assert_eq!(asm64.ja_bytes(JumpOffset::Rel8(1)).unwrap(), [0x77, 0x01]);
+    assert_eq!(asm64.jnbe_bytes(JumpOffset::Rel8(1)).unwrap(), [0x77, 0x01]);
+    assert_eq!(asm64.js_bytes(JumpOffset::Rel8(1)).unwrap(), [0x78, 0x01]);
+    assert_eq!(asm64.jns_bytes(JumpOffset::Rel8(1)).unwrap(), [0x79, 0x01]);
+    assert_eq!(asm64.jp_bytes(JumpOffset::Rel8(1)).unwrap(), [0x7A, 0x01]);
+    assert_eq!(asm64.jpe_bytes(JumpOffset::Rel8(1)).unwrap(), [0x7A, 0x01]);
+    assert_eq!(asm64.jnp_bytes(JumpOffset::Rel8(1)).unwrap(), [0x7B, 0x01]);
+    assert_eq!(asm64.jpo_bytes(JumpOffset::Rel8(1)).unwrap(), [0x7B, 0x01]);
+    assert_eq!(asm64.jnge_bytes(JumpOffset::Rel8(1)).unwrap(), [0x7C, 0x01]);
+    assert_eq!(asm64.jnl_bytes(JumpOffset::Rel8(1)).unwrap(), [0x7D, 0x01]);
+    assert_eq!(asm64.jle_bytes(JumpOffset::Rel8(1)).unwrap(), [0x7E, 0x01]);
+    assert_eq!(asm64.jng_bytes(JumpOffset::Rel8(1)).unwrap(), [0x7E, 0x01]);
+    assert_eq!(asm64.jnle_bytes(JumpOffset::Rel8(1)).unwrap(), [0x7F, 0x01]);
+}
+
+#[test]
+fn test_rip_relative_and_jmp_abs() {
+    let asm64 = Assembler::x86_64();
+    let asm32 = Assembler::x86();
+
+    // Direct RIP-relative jumps
+    assert_eq!(
+        asm64.jmp_indirect_bytes(Memory::rip_rel(0, OperandSize::Bit64)).unwrap(),
+        [0xFF, 0x25, 0x00, 0x00, 0x00, 0x00]
+    );
+    assert_eq!(
+        asm64.jmp_indirect_bytes(Memory::rip_rel(-16, OperandSize::Bit64)).unwrap(),
+        [0xFF, 0x25, 0xF0, 0xFF, 0xFF, 0xFF]
+    );
+
+    // 14-byte absolute 64-bit jump stub: jmp qword ptr [rip + 0]; dq target
+    assert_eq!(
+        asm64.jmp_abs_bytes_no_clobber(0x1122_3344_5566_7788).unwrap(),
+        [0xFF, 0x25, 0x00, 0x00, 0x00, 0x00, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11]
+    );
+
+    // RIP-relative memory operands work across other instructions too
+    assert_eq!(
+        asm64.mov_bytes(Reg64::RAX, Memory::rip_rel(0x1234, OperandSize::Bit64)).unwrap(),
+        [0x48, 0x8B, 0x05, 0x34, 0x12, 0x00, 0x00]
+    );
+    assert_eq!(
+        asm64.mov_bytes(Reg64::R12, Memory::rip_rel(-4, OperandSize::Bit64)).unwrap(),
+        [0x4C, 0x8B, 0x25, 0xFC, 0xFF, 0xFF, 0xFF]
+    );
+    assert_eq!(
+        asm64.cmp_bytes(Memory::rip_rel(8, OperandSize::Bit32), Immediate::Signed(1)).unwrap(),
+        [0x81, 0x3D, 0x08, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00]
+    );
+    assert_eq!(
+        asm64.movups_bytes(RegXmm::XMM8, Memory::rip_rel(0x20, OperandSize::Bit128)).unwrap(),
+        [0x44, 0x0F, 0x10, 0x05, 0x20, 0x00, 0x00, 0x00]
+    );
+
+    // Rejected in 32-bit x86 mode
+    assert_eq!(
+        asm32.jmp_abs_bytes_no_clobber(0x1234_5678),
+        Err(AsmError::UnsupportedInMode {
+            arch: Arch::X86,
+            operand: Operand::Mem(Memory::rip_rel(0, OperandSize::Bit64)),
+        })
+    );
+    assert_eq!(
+        asm32.mov_bytes(Reg32::EAX, Memory::rip_rel(0, OperandSize::Bit32)),
+        Err(AsmError::UnsupportedInMode {
+            arch: Arch::X86,
+            operand: Operand::Mem(Memory::rip_rel(0, OperandSize::Bit32)),
+        })
+    );
+}
+
+#[test]
+fn test_jmp_rel() {
+    let asm64 = Assembler::x86_64();
+    let asm32 = Assembler::x86();
+
+    // Short relative jumps (EB rel8)
+    assert_eq!(asm64.jmp_rel_bytes(JumpOffset::Rel8(5)).unwrap(), [0xEB, 0x05]);
+    assert_eq!(asm64.jmp_rel_bytes(JumpOffset::Rel8(-2)).unwrap(), [0xEB, 0xFE]);
+    assert_eq!(asm32.jmp_rel_bytes(JumpOffset::Rel8(i8::MAX)).unwrap(), [0xEB, 0x7F]);
+    assert_eq!(asm32.jmp_rel_bytes(JumpOffset::Rel8(i8::MIN)).unwrap(), [0xEB, 0x80]);
+
+    // Near relative jumps (E9 rel32) — explicit 5-byte form in both X86 and X86_64
+    assert_eq!(asm64.jmp_rel_bytes(JumpOffset::Rel32(5)).unwrap(), [0xE9, 0x05, 0x00, 0x00, 0x00]);
+    assert_eq!(asm64.jmp_rel_bytes(JumpOffset::Rel32(-5)).unwrap(), [0xE9, 0xFB, 0xFF, 0xFF, 0xFF]);
+    assert_eq!(
+        asm32.jmp_rel_bytes(JumpOffset::Rel32(0x1234_5678)).unwrap(),
+        [0xE9, 0x78, 0x56, 0x34, 0x12]
+    );
+    assert_eq!(
+        asm32.jmp_rel_bytes(JumpOffset::Rel32(i32::MIN)).unwrap(),
+        [0xE9, 0x00, 0x00, 0x00, 0x80]
+    );
+}
+
+#[test]
+fn test_call_indirect() {
+    let asm64 = Assembler::x86_64();
+    let asm32 = Assembler::x86();
+
+    // Indirect reg calls in x86_64
+    assert_eq!(asm64.call_indirect_bytes(Reg64::RAX).unwrap(), [0xFF, 0xD0]);
+    assert_eq!(asm64.call_indirect_bytes(Reg64::R11).unwrap(), [0x41, 0xFF, 0xD3]);
+
+    // Indirect memory calls in x86_64
+    assert_eq!(
+        asm64.call_indirect_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit64)).unwrap(),
+        [0xFF, 0x10]
+    );
+    assert_eq!(
+        asm64.call_indirect_bytes(Memory::reg(Reg64::R12, OperandSize::Bit64)).unwrap(),
+        [0x41, 0xFF, 0x14, 0x24]
+    );
+    assert_eq!(
+        asm64.call_indirect_bytes(Memory::reg(Reg64::RBP, OperandSize::Bit64)).unwrap(),
+        [0xFF, 0x55, 0x00]
+    );
+    assert_eq!(
+        asm64.call_indirect_bytes(Memory::addr(0x401000, OperandSize::Bit64)).unwrap(),
+        [0xFF, 0x14, 0x25, 0x00, 0x10, 0x40, 0x00]
+    );
+    assert_eq!(
+        asm64.call_indirect_bytes(Memory::reg(Reg32::EAX, OperandSize::Bit64)).unwrap(),
+        [0x67, 0xFF, 0x10]
+    );
+    assert_eq!(
+        asm64.call_indirect_bytes(Memory::rip_rel(0, OperandSize::Bit64)).unwrap(),
+        [0xFF, 0x15, 0x00, 0x00, 0x00, 0x00]
+    );
+    assert_eq!(
+        asm64.call_indirect_bytes(Memory::rip_rel(-16, OperandSize::Bit64)).unwrap(),
+        [0xFF, 0x15, 0xF0, 0xFF, 0xFF, 0xFF]
+    );
+
+    // Indirect calls in 32-bit x86
+    assert_eq!(asm32.call_indirect_bytes(Reg32::EAX).unwrap(), [0xFF, 0xD0]);
+    assert_eq!(asm32.call_indirect_bytes(Reg32::EBX).unwrap(), [0xFF, 0xD3]);
+    assert_eq!(
+        asm32.call_indirect_bytes(Memory::reg(Reg32::ESP, OperandSize::Bit32)).unwrap(),
+        [0xFF, 0x14, 0x24]
+    );
+    assert_eq!(
+        asm32.call_indirect_bytes(Memory::addr(0x401000, OperandSize::Bit32)).unwrap(),
+        [0xFF, 0x15, 0x00, 0x10, 0x40, 0x00]
+    );
+
+    // Error cases
+    assert_eq!(
+        asm64.call_indirect_bytes(Reg32::EAX),
+        Err(AsmError::UnsupportedInMode { arch: Arch::X86_64, operand: Operand::from(Reg32::EAX) })
+    );
+    assert_eq!(
+        asm64.call_indirect_bytes(Reg16::AX),
+        Err(AsmError::UnsupportedOperand { operand: Operand::from(Reg16::AX) })
+    );
+    assert_eq!(
+        asm64.call_indirect_bytes(RegXmm::XMM0),
+        Err(AsmError::UnsupportedOperand { operand: Operand::from(RegXmm::XMM0) })
+    );
+    assert_eq!(
+        asm64.call_indirect_bytes(Immediate::Unsigned(0)),
+        Err(AsmError::UnsupportedOperand { operand: Operand::Imm(Immediate::Unsigned(0)) })
+    );
+    assert_eq!(
+        asm64.call_indirect_bytes(Memory::reg(Reg64::RAX, OperandSize::Bit32)),
+        Err(AsmError::UnsupportedInMode {
+            arch: Arch::X86_64,
+            operand: Operand::Mem(Memory::reg(Reg64::RAX, OperandSize::Bit32)),
+        })
+    );
+    assert_eq!(
+        asm32.call_indirect_bytes(Reg64::RAX),
+        Err(AsmError::UnsupportedInMode { arch: Arch::X86, operand: Operand::from(Reg64::RAX) })
+    );
+    assert_eq!(
+        asm32.call_indirect_bytes(Memory::rip_rel(0, OperandSize::Bit32)),
+        Err(AsmError::UnsupportedInMode {
+            arch: Arch::X86,
+            operand: Operand::Mem(Memory::rip_rel(0, OperandSize::Bit32)),
+        })
+    );
+}
+
+#[test]
+fn test_call_rel() {
+    let asm64 = Assembler::x86_64();
+    let asm32 = Assembler::x86();
+
+    // Near relative calls (E8 rel32) in both X86_64 and X86
+    assert_eq!(asm64.call_rel_bytes(JumpOffset::Rel32(0)).unwrap(), [0xE8, 0x00, 0x00, 0x00, 0x00]);
+    assert_eq!(
+        asm64.call_rel_bytes(JumpOffset::Rel32(-5)).unwrap(),
+        [0xE8, 0xFB, 0xFF, 0xFF, 0xFF]
+    );
+    assert_eq!(
+        asm32.call_rel_bytes(JumpOffset::Rel32(0x1234_5678)).unwrap(),
+        [0xE8, 0x78, 0x56, 0x34, 0x12]
+    );
+    assert_eq!(
+        asm64.call_rel_bytes(JumpOffset::Rel32(i32::MAX)).unwrap(),
+        [0xE8, 0xFF, 0xFF, 0xFF, 0x7F]
+    );
+    assert_eq!(
+        asm32.call_rel_bytes(JumpOffset::Rel32(i32::MIN)).unwrap(),
+        [0xE8, 0x00, 0x00, 0x00, 0x80]
+    );
+
+    // call rel8 does not exist in x86/x86_64
+    assert_eq!(
+        asm64.call_rel_bytes(JumpOffset::Rel8(5)),
+        Err(AsmError::NonExistantInstruction { message: "Call Rel8 doesn't exist in x86".into() })
+    );
+    assert_eq!(
+        asm32.call_rel_bytes(JumpOffset::Rel8(-2)),
+        Err(AsmError::NonExistantInstruction { message: "Call Rel8 doesn't exist in x86".into() })
+    );
+}

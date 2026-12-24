@@ -1,51 +1,14 @@
-use super::encoding::{
-    OpEncoding, RegImmMode, StackOp, encode_movups, encode_stack_op, encode_two_operands_op,
-};
-use super::operands::{Arch, AsmError, Operand};
+use super::encoding::alu::{AluOperation, encode_alu, encode_test};
+use super::encoding::branch::{encode_branch_indirect, encode_branch_rel, encode_jcc};
+use super::encoding::mov::{encode_mov, encode_movups};
+use super::encoding::stack::{encode_pop, encode_push};
+use super::operands::{Arch, AsmError, Condition, JumpOffset, Memory, Operand};
+use super::registers::OperandSize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Assembler {
     arch: Arch,
 }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum AluOperation {
-    ADD = 0,
-    OR,
-    ADC,
-    SBB,
-    AND,
-    SUB,
-    XOR,
-    CMP,
-}
-
-impl AluOperation {
-    const fn encoding(self) -> OpEncoding {
-        let op = self as u8;
-        let base = op * 8;
-        OpEncoding {
-            rm_reg: (base, base + 1),
-            reg_rm: (base + 2, base + 3),
-            mem_imm: (0x80, 0x81, op),
-            reg_imm: RegImmMode::ModRm { opcode_8: 0x80, opcode: 0x81, op_ext: op },
-        }
-    }
-}
-
-const MOV_ENCODING: OpEncoding = OpEncoding {
-    rm_reg: (0x88, 0x89),
-    reg_rm: (0x8A, 0x8B),
-    mem_imm: (0xC6, 0xC7, 0),
-    reg_imm: RegImmMode::OpcodeReg { base_8: 0xB0, base: 0xB8 },
-};
-
-const TEST_ENCODING: OpEncoding = OpEncoding {
-    rm_reg: (0x84, 0x85),
-    reg_rm: (0x84, 0x85),
-    mem_imm: (0xF6, 0xF7, 0),
-    reg_imm: RegImmMode::ModRm { opcode_8: 0xF6, opcode: 0xF7, op_ext: 0 },
-};
 
 macro_rules! impl_alu_methods {
     ($($fn_name:ident => $op:ident),+ $(,)?) => {
@@ -55,7 +18,17 @@ macro_rules! impl_alu_methods {
                 dst: impl Into<Operand>,
                 src: impl Into<Operand>,
             ) -> Result<Vec<u8>, AsmError> {
-                encode_two_operands_op(self.arch, AluOperation::$op.encoding(), dst, src)
+                encode_alu(self.arch, AluOperation::$op, dst, src)
+            }
+        )+
+    };
+}
+
+macro_rules! impl_jcc_methods {
+    ($($fn_name:ident => $cond:ident),+ $(,)?) => {
+        $(
+            pub fn $fn_name(&self, offset: JumpOffset) -> Result<Vec<u8>, AsmError> {
+                self.jcc_bytes(Condition::$cond, offset)
             }
         )+
     };
@@ -63,15 +36,15 @@ macro_rules! impl_alu_methods {
 
 impl Assembler {
     pub fn new(arch: Arch) -> Self {
-        return Self { arch };
+        Self { arch }
     }
 
     pub fn x86() -> Self {
-        return Self::new(Arch::X86);
+        Self::new(Arch::X86)
     }
 
     pub fn x86_64() -> Self {
-        return Self::new(Arch::X86_64);
+        Self::new(Arch::X86_64)
     }
 
     pub fn mov_bytes(
@@ -79,7 +52,7 @@ impl Assembler {
         dst: impl Into<Operand>,
         src: impl Into<Operand>,
     ) -> Result<Vec<u8>, AsmError> {
-        return encode_two_operands_op(self.arch, MOV_ENCODING, dst, src);
+        encode_mov(self.arch, dst, src)
     }
 
     pub fn movups_bytes(
@@ -95,39 +68,108 @@ impl Assembler {
         dst: impl Into<Operand>,
         src: impl Into<Operand>,
     ) -> Result<Vec<u8>, AsmError> {
-        return encode_two_operands_op(self.arch, TEST_ENCODING, dst, src);
+        encode_test(self.arch, dst, src)
     }
 
     pub fn nop_bytes(&self) -> Result<Vec<u8>, AsmError> {
-        return Ok(vec![0x90]);
+        Ok(vec![0x90])
+    }
+
+    pub fn pushf_bytes(&self) -> Result<Vec<u8>, AsmError> {
+        Ok(vec![0x9C])
+    }
+
+    pub fn popf_bytes(&self) -> Result<Vec<u8>, AsmError> {
+        Ok(vec![0x9D])
     }
 
     pub fn retn_bytes(&self, pop: Option<u16>) -> Result<Vec<u8>, AsmError> {
         if let Some(pop_size) = pop {
             let mut output = vec![0xC2];
             output.extend_from_slice(&pop_size.to_le_bytes());
-            return Ok(output);
+            Ok(output)
         } else {
-            return Ok(vec![0xC3]);
+            Ok(vec![0xC3])
         }
     }
 
     pub fn push_bytes(&self, operand: impl Into<Operand>) -> Result<Vec<u8>, AsmError> {
-        encode_stack_op(self.arch, StackOp::Push, operand)
+        encode_push(self.arch, operand)
     }
 
     pub fn pop_bytes(&self, operand: impl Into<Operand>) -> Result<Vec<u8>, AsmError> {
-        encode_stack_op(self.arch, StackOp::Pop, operand)
+        encode_pop(self.arch, operand)
     }
 
+    pub fn jmp_indirect_bytes(&self, target: impl Into<Operand>) -> Result<Vec<u8>, AsmError> {
+        encode_branch_indirect(self.arch, super::encoding::branch::BranchType::Jump, target)
+    }
+
+    pub fn call_indirect_bytes(&self, target: impl Into<Operand>) -> Result<Vec<u8>, AsmError> {
+        encode_branch_indirect(self.arch, super::encoding::branch::BranchType::Call, target)
+    }
+
+    pub fn jmp_rel_bytes(&self, offset: JumpOffset) -> Result<Vec<u8>, AsmError> {
+        encode_branch_rel(super::encoding::branch::BranchType::Jump, offset)
+    }
+
+    pub fn call_rel_bytes(&self, offset: JumpOffset) -> Result<Vec<u8>, AsmError> {
+        encode_branch_rel(super::encoding::branch::BranchType::Call, offset)
+    }
+
+    // Emits a 14byte jmp qword ptr [rip + 0] followed by the 64bit target address
+    // without clobbering any registers (X86_64 only).
+    pub fn jmp_abs_bytes_no_clobber(&self, target: u64) -> Result<Vec<u8>, AsmError> {
+        let mut output = self.jmp_indirect_bytes(Memory::rip_rel(0, OperandSize::Bit64))?;
+        output.extend_from_slice(&target.to_le_bytes());
+        Ok(output)
+    }
+
+    pub fn jcc_bytes(&self, condition: Condition, offset: JumpOffset) -> Result<Vec<u8>, AsmError> {
+        Ok(encode_jcc(condition, offset))
+    }
+
+    impl_jcc_methods!(
+        jo_bytes => Overflow,
+        jno_bytes => NotOverflow,
+        jb_bytes => Below,
+        jc_bytes => Below,
+        jnae_bytes => Below,
+        jae_bytes => AboveOrEqual,
+        jnb_bytes => AboveOrEqual,
+        jnc_bytes => AboveOrEqual,
+        je_bytes => Equal,
+        jz_bytes => Equal,
+        jne_bytes => NotEqual,
+        jnz_bytes => NotEqual,
+        jbe_bytes => BelowOrEqual,
+        jna_bytes => BelowOrEqual,
+        ja_bytes => Above,
+        jnbe_bytes => Above,
+        js_bytes => Sign,
+        jns_bytes => NotSign,
+        jp_bytes => Parity,
+        jpe_bytes => Parity,
+        jnp_bytes => NotParity,
+        jpo_bytes => NotParity,
+        jl_bytes => Less,
+        jnge_bytes => Less,
+        jge_bytes => GreaterOrEqual,
+        jnl_bytes => GreaterOrEqual,
+        jle_bytes => LessOrEqual,
+        jng_bytes => LessOrEqual,
+        jg_bytes => Greater,
+        jnle_bytes => Greater,
+    );
+
     impl_alu_methods!(
-        add_bytes => ADD,
-        or_bytes => OR,
-        adc_bytes => ADC,
-        sbb_bytes => SBB,
-        and_bytes => AND,
-        sub_bytes => SUB,
-        xor_bytes => XOR,
-        cmp_bytes => CMP,
+        add_bytes => Add,
+        or_bytes => Or,
+        adc_bytes => Adc,
+        sbb_bytes => Sbb,
+        and_bytes => And,
+        sub_bytes => Sub,
+        xor_bytes => Xor,
+        cmp_bytes => Cmp,
     );
 }

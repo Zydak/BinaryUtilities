@@ -7,6 +7,33 @@ pub enum Arch {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Condition {
+    Overflow = 0x0,
+    NotOverflow = 0x1,
+    Below = 0x2,
+    AboveOrEqual = 0x3,
+    Equal = 0x4,
+    NotEqual = 0x5,
+    BelowOrEqual = 0x6,
+    Above = 0x7,
+    Sign = 0x8,
+    NotSign = 0x9,
+    Parity = 0xA,
+    NotParity = 0xB,
+    Less = 0xC,
+    GreaterOrEqual = 0xD,
+    LessOrEqual = 0xE,
+    Greater = 0xF,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JumpOffset {
+    Rel8(i8),
+    Rel32(i32),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Immediate {
     Signed(i64),
     Unsigned(u64),
@@ -16,6 +43,7 @@ pub enum Immediate {
 pub enum MemoryBase {
     Reg(Register),
     Addr32(u32),
+    RipRelative(i32),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +59,10 @@ impl Memory {
 
     pub fn addr(addr: u32, size: OperandSize) -> Self {
         Self { base: MemoryBase::Addr32(addr), size }
+    }
+
+    pub fn rip_rel(disp: i32, size: OperandSize) -> Self {
+        Self { base: MemoryBase::RipRelative(disp), size }
     }
 }
 
@@ -66,4 +98,5 @@ pub enum AsmError {
     UnsupportedOperand { operand: Operand },
     UnsupportedOperands { dst: Operand, src: Operand },
     UnsupportedInMode { arch: Arch, operand: Operand },
+    NonExistantInstruction { message: String },
 }
