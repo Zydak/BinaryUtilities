@@ -1,5 +1,6 @@
 mod encoding;
 mod instructions;
+mod lde;
 mod operands;
 mod registers;
 
@@ -7,5 +8,6 @@ mod registers;
 mod tests;
 
 pub use instructions::Assembler;
+pub use lde::{LdeError, find_ops_boundaries};
 pub use operands::{Arch, AsmError, Condition, Immediate, JumpOffset, Memory, MemoryBase, Operand};
 pub use registers::{OperandSize, Reg8, Reg16, Reg32, Reg64, RegXmm, Register};

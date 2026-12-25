@@ -286,7 +286,7 @@ pub(super) fn emit_modrm_mem(output: &mut Vec<u8>, arch: Arch, reg: ModRmReg, me
                     ));
                 }
                 Arch::X86 => {
-                    // 32bit has no sib byte, rm=5 means read next 4 bytes directly
+                    // in 32bit rm=5 means read next 4 bytes directly
                     output.push(create_modrm_byte(Mod::Memory, reg_field, MODRM_X86_RM_DISP32));
                 }
             }
