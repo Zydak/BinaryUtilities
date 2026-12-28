@@ -116,7 +116,8 @@ pub struct Register {
 }
 
 impl Register {
-    // If the register is 8bit and it's either RSP, RBP, RSI, RDI it always requires REX for some dumbass reason
+    // If the register is 8bit and it's either SPL, BPL, SIL, DIL, it always requires REX, otherwise it turns
+    // into AH, CH, DH or BH respectively
     pub(super) fn requires_rex(self) -> bool {
         self.size == OperandSize::Bit8 && (4..=7).contains(&self.id)
     }

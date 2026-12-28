@@ -3,7 +3,7 @@ pub(super) mod branch;
 pub(super) mod mov;
 pub(super) mod stack;
 
-use super::operands::{Arch, AsmError, Immediate, Memory, MemoryBase, Operand};
+use super::operands::{Arch, AsmError, Immediate, Memory, MemoryBase, Operand, SibScale};
 use super::registers::{OperandSize, Register};
 
 #[allow(dead_code)]
@@ -13,15 +13,6 @@ pub(super) enum Mod {
     MemoryDisp8 = 0b01,
     MemoryDisp32 = 0b10,
     Register = 0b11,
-}
-
-#[allow(dead_code)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum SibScale {
-    Scale1 = 0b00,
-    Scale2 = 0b01,
-    Scale4 = 0b10,
-    Scale8 = 0b11,
 }
 
 const MODRM_RM_SIB: u8 = 0b100;
@@ -62,13 +53,14 @@ pub(super) enum RexW {
 pub(super) struct RexConfig {
     pub(super) w: RexW,
     pub(super) r: bool,
+    pub(super) x: bool,
     pub(super) b: bool,
     pub(super) force_rex: bool,
 }
 
 impl Default for RexConfig {
     fn default() -> Self {
-        Self { w: RexW::Auto, r: false, b: false, force_rex: false }
+        Self { w: RexW::Auto, r: false, x: false, b: false, force_rex: false }
     }
 }
 
@@ -106,16 +98,42 @@ pub(super) fn validate_operand_for_arch(arch: Arch, operand: Operand) -> Result<
                     return unsupported();
                 }
                 MemoryBase::RipRelative(_) => return unsupported(),
+                MemoryBase::IndexBase(_, index, base, _) => {
+                    if index.is_some_and(|r| r.id == 4) {
+                        return Err(AsmError::UnsupportedOperand { operand });
+                    }
+                    if base.is_some_and(|r| r.size != OperandSize::Bit32 || r.id >= 8)
+                        || index.is_some_and(|r| r.size != OperandSize::Bit32 || r.id >= 8)
+                    {
+                        return unsupported();
+                    }
+                }
                 _ => {}
             }
         }
-        (Arch::X86_64, Operand::Mem(mem)) => {
-            if let MemoryBase::Reg(base) = mem.base {
+        (Arch::X86_64, Operand::Mem(mem)) => match mem.base {
+            MemoryBase::Reg(base) => {
                 if base.size != OperandSize::Bit64 && base.size != OperandSize::Bit32 {
                     return unsupported();
                 }
             }
-        }
+            MemoryBase::IndexBase(_, index, base, _) => {
+                if index.is_some_and(|r| r.id == 4) {
+                    return Err(AsmError::UnsupportedOperand { operand });
+                }
+                for reg in [base, index].into_iter().flatten() {
+                    if reg.size != OperandSize::Bit64 && reg.size != OperandSize::Bit32 {
+                        return unsupported();
+                    }
+                }
+                if let (Some(b), Some(i)) = (base, index) {
+                    if b.size != i.size {
+                        return Err(AsmError::UnsupportedOperand { operand });
+                    }
+                }
+            }
+            _ => {}
+        },
         _ => {}
     }
 
@@ -160,8 +178,8 @@ pub(super) fn push_prefix_and_rex(
 
     if arch == Arch::X86_64 {
         let w = rex.w == RexW::Auto && size == OperandSize::Bit64;
-        if w || rex.r || rex.b || rex.force_rex {
-            output.push(create_rex_byte(w, rex.r, false, rex.b));
+        if w || rex.r || rex.x || rex.b || rex.force_rex {
+            output.push(create_rex_byte(w, rex.r, rex.x, rex.b));
         }
     }
 }
@@ -212,23 +230,39 @@ pub(super) fn push_mem_prefixes(
     mem: Memory,
 ) {
     if arch == Arch::X86_64 {
-        if let MemoryBase::Reg(base_reg) = mem.base {
-            if base_reg.size == OperandSize::Bit32 {
-                // Address size override prefix enables 32bit base pointers like [eax] in 64bit mode.
-                output.push(0x67);
+        let is_addr32 = match mem.base {
+            MemoryBase::Reg(base_reg) => base_reg.size == OperandSize::Bit32,
+            MemoryBase::IndexBase(_, index, base, _) => {
+                base.is_some_and(|r| r.size == OperandSize::Bit32)
+                    || index.is_some_and(|r| r.size == OperandSize::Bit32)
             }
+            MemoryBase::Addr32(_) | MemoryBase::RipRelative(_) => false,
+        };
+        if is_addr32 {
+            // Address size override prefix enables 32bit base/index pointers like [eax] in 64bit mode.
+            output.push(0x67);
         }
     }
 
-    let b = match mem.base {
-        MemoryBase::Reg(base_reg) => (base_reg.id & 0b1000) != 0,
-        MemoryBase::Addr32(_) | MemoryBase::RipRelative(_) => false,
+    let (x, b) = match mem.base {
+        MemoryBase::Reg(base_reg) => (false, (base_reg.id & 0b1000) != 0),
+        MemoryBase::Addr32(_) | MemoryBase::RipRelative(_) => (false, false),
+        MemoryBase::IndexBase(_, index, base, _) => (
+            index.is_some_and(|r| (r.id & 0b1000) != 0),
+            base.is_some_and(|r| (r.id & 0b1000) != 0),
+        ),
     };
     push_prefix_and_rex(
         output,
         arch,
         mem.size,
-        RexConfig { w: rex_w, r: reg.field_bits() & 0b1000 != 0, b, force_rex: reg.requires_rex() },
+        RexConfig {
+            w: rex_w,
+            r: reg.field_bits() & 0b1000 != 0,
+            x,
+            b,
+            force_rex: reg.requires_rex(),
+        },
     );
 }
 
@@ -295,6 +329,57 @@ pub(super) fn emit_modrm_mem(output: &mut Vec<u8>, arch: Arch, reg: ModRmReg, me
         MemoryBase::RipRelative(disp) => {
             output.push(create_modrm_byte(Mod::Memory, reg_field, MODRM_X64_RM_RIP_RELATIVE));
             output.extend_from_slice(&disp.to_le_bytes());
+        }
+        MemoryBase::IndexBase(scale, index, base, disp) => {
+            let sib_index = index.map_or(SIB_NO_INDEX, |r| r.id & 0b111);
+
+            match base {
+                None => {
+                    // Without a base register, mod=00 + sib.base=5 ALWAYS reads a 4 byte disp32.
+                    output.push(create_modrm_byte(Mod::Memory, reg_field, MODRM_RM_SIB));
+                    output.push(create_sib_byte(scale, sib_index, SIB_NO_BASE_DISP32));
+                    output.extend_from_slice(&disp.unwrap_or(0).to_le_bytes());
+                }
+                Some(base_reg) => {
+                    let sib_base = base_reg.id & 0b111;
+                    match disp {
+                        None if sib_base == 5 => {
+                            // mod=0b00 + sib.base=5 means no base + disp32, so we bump it to Mod::MemoryDisp8 and.
+                            // provide disp as 0
+                            output.push(create_modrm_byte(
+                                Mod::MemoryDisp8,
+                                reg_field,
+                                MODRM_RM_SIB,
+                            ));
+                            output.push(create_sib_byte(scale, sib_index, sib_base));
+                            output.push(0x00);
+                        }
+                        None => {
+                            output.push(create_modrm_byte(Mod::Memory, reg_field, MODRM_RM_SIB));
+                            output.push(create_sib_byte(scale, sib_index, sib_base));
+                        }
+                        // if disp is Some, then we do not worry about sib.base=5 because mod will not equal 0b00
+                        Some(d) if i8::try_from(d).is_ok() => {
+                            output.push(create_modrm_byte(
+                                Mod::MemoryDisp8,
+                                reg_field,
+                                MODRM_RM_SIB,
+                            ));
+                            output.push(create_sib_byte(scale, sib_index, sib_base));
+                            output.push((d as i8) as u8);
+                        }
+                        Some(d) => {
+                            output.push(create_modrm_byte(
+                                Mod::MemoryDisp32,
+                                reg_field,
+                                MODRM_RM_SIB,
+                            ));
+                            output.push(create_sib_byte(scale, sib_index, sib_base));
+                            output.extend_from_slice(&d.to_le_bytes());
+                        }
+                    }
+                }
+            }
         }
     }
 }

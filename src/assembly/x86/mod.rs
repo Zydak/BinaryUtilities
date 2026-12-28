@@ -8,6 +8,8 @@ mod registers;
 mod tests;
 
 pub use instructions::Assembler;
-pub use lde::{LdeError, find_ops_boundaries};
-pub use operands::{Arch, AsmError, Condition, Immediate, JumpOffset, Memory, MemoryBase, Operand};
+pub use lde::{LdeError, find_op_boundary};
+pub use operands::{
+    Arch, AsmError, Condition, Immediate, JumpOffset, Memory, MemoryBase, Operand, SibScale,
+};
 pub use registers::{OperandSize, Reg8, Reg16, Reg32, Reg64, RegXmm, Register};

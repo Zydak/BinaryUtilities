@@ -86,7 +86,7 @@ pub(in crate::assembly::x86) fn encode_movups(
                     w: RexW::Suppress,
                     r: (dst_reg.id & 0b1000) != 0,
                     b: (src_reg.id & 0b1000) != 0,
-                    force_rex: false,
+                    ..Default::default()
                 },
             );
             output.extend_from_slice(&[0x0F, 0x10]);

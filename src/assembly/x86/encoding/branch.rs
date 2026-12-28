@@ -48,9 +48,8 @@ pub(in crate::assembly::x86) fn encode_branch_indirect(
                 reg.size,
                 RexConfig {
                     w: RexW::Suppress,
-                    r: false,
                     b: reg.id & 0b1000 != 0,
-                    force_rex: false,
+                    ..Default::default()
                 },
             );
             output.push(0xFF);

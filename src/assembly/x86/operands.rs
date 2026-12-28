@@ -7,6 +7,14 @@ pub enum Arch {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SibScale {
+    Scale1 = 0b00,
+    Scale2 = 0b01,
+    Scale4 = 0b10,
+    Scale8 = 0b11,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Condition {
     Overflow = 0x0,
@@ -44,6 +52,7 @@ pub enum MemoryBase {
     Reg(Register),
     Addr32(u32),
     RipRelative(i32),
+    IndexBase(SibScale, Option<Register>, Option<Register>, Option<i32>), // scale, index, base, displacement
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,6 +72,16 @@ impl Memory {
 
     pub fn rip_rel(disp: i32, size: OperandSize) -> Self {
         Self { base: MemoryBase::RipRelative(disp), size }
+    }
+
+    pub fn sib(
+        scale: SibScale,
+        index: Option<Register>,
+        base: Option<Register>,
+        disp: Option<i32>,
+        size: OperandSize,
+    ) -> Self {
+        Self { base: MemoryBase::IndexBase(scale, index, base, disp), size }
     }
 }
 

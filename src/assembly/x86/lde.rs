@@ -24,12 +24,6 @@ impl<'a> Cursor<'a> {
             .ok_or(LdeError::OutOfBounds { position: self.pos, buffer_size: self.bytes.len() });
     }
 
-    fn get_current_u8_and_move(&mut self) -> Result<u8, LdeError> {
-        let byte = self.get_current_u8()?;
-        self.pos += 1;
-        return Ok(byte);
-    }
-
     fn skip(&mut self, n: usize) -> Result<(), LdeError> {
         if self.pos + n > self.bytes.len() {
             return Err(LdeError::OutOfBounds {
@@ -368,7 +362,7 @@ struct CurrentOpInfo {
 }
 
 // Returns the length in bytes of the single x86/x86-64 instruction starting at start_pos.
-pub fn find_ops_boundaries(arch: Arch, bytes: &[u8], start_pos: usize) -> Result<usize, LdeError> {
+pub fn find_op_boundary(arch: Arch, bytes: &[u8], start_pos: usize) -> Result<usize, LdeError> {
     let mut cursor = Cursor::new(bytes, start_pos);
     let mut current_op_info = CurrentOpInfo::default();
 

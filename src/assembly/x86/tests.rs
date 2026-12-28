@@ -1511,11 +1511,15 @@ fn test_lde_assembler_roundtrip() {
         asm64.mov_bytes(Reg8::AL, Immediate::Unsigned(0x7F)).unwrap(),
         asm64.mov_bytes(Memory::reg(Reg64::R12, OperandSize::Bit64), Reg64::RAX).unwrap(),
         asm64.mov_bytes(Reg64::RBP, Memory::reg(Reg64::RBP, OperandSize::Bit64)).unwrap(),
-        asm64.mov_bytes(Memory::addr(0x401000, OperandSize::Bit32), Immediate::Unsigned(1)).unwrap(),
+        asm64
+            .mov_bytes(Memory::addr(0x401000, OperandSize::Bit32), Immediate::Unsigned(1))
+            .unwrap(),
         asm64.mov_bytes(Reg64::RAX, Memory::rip_rel(-16, OperandSize::Bit64)).unwrap(),
         asm64.mov_bytes(Reg64::RAX, Memory::reg(Reg32::EAX, OperandSize::Bit64)).unwrap(),
         asm64.add_bytes(Reg64::RSP, Immediate::Signed(-32)).unwrap(),
-        asm64.sub_bytes(Memory::reg(Reg64::RBX, OperandSize::Bit16), Immediate::Unsigned(4)).unwrap(),
+        asm64
+            .sub_bytes(Memory::reg(Reg64::RBX, OperandSize::Bit16), Immediate::Unsigned(4))
+            .unwrap(),
         asm64.test_bytes(Reg8::DIL, Immediate::Unsigned(1)).unwrap(),
         asm64.cmp_bytes(Memory::rip_rel(8, OperandSize::Bit32), Immediate::Signed(1)).unwrap(),
         asm64.push_bytes(Reg64::R15).unwrap(),
@@ -1534,7 +1538,7 @@ fn test_lde_assembler_roundtrip() {
     ];
 
     for instr in &x64_samples {
-        assert_eq!(find_ops_boundaries(Arch::X86_64, instr, 0), Ok(instr.len()), "{instr:02X?}");
+        assert_eq!(find_op_boundary(Arch::X86_64, instr, 0), Ok(instr.len()), "{instr:02X?}");
     }
 
     // Walk a multi-instruction stream using start_pos
@@ -1544,7 +1548,7 @@ fn test_lde_assembler_roundtrip() {
     }
     let mut pos = 0;
     for instr in &x64_samples {
-        let len = find_ops_boundaries(Arch::X86_64, &stream, pos).unwrap();
+        let len = find_op_boundary(Arch::X86_64, &stream, pos).unwrap();
         assert_eq!(len, instr.len());
         pos += len;
     }
@@ -1561,68 +1565,260 @@ fn test_lde_assembler_roundtrip() {
     ];
 
     for instr in &x86_samples {
-        assert_eq!(find_ops_boundaries(Arch::X86, instr, 0), Ok(instr.len()), "{instr:02X?}");
+        assert_eq!(find_op_boundary(Arch::X86, instr, 0), Ok(instr.len()), "{instr:02X?}");
     }
 }
 
 #[test]
 fn test_lde_special_cases_and_errors() {
     // Group 3 (0xF6 / 0xF7): reg <= 1 (TEST) has immediate, reg >= 2 (NOT/NEG/MUL/DIV) does not
-    assert_eq!(find_ops_boundaries(Arch::X86_64, &[0xF6, 0xC0, 0x01], 0), Ok(3)); // test al, 1
-    assert_eq!(find_ops_boundaries(Arch::X86_64, &[0xF6, 0xD0], 0), Ok(2)); // not al
+    assert_eq!(find_op_boundary(Arch::X86_64, &[0xF6, 0xC0, 0x01], 0), Ok(3)); // test al, 1
+    assert_eq!(find_op_boundary(Arch::X86_64, &[0xF6, 0xD0], 0), Ok(2)); // not al
     assert_eq!(
-        find_ops_boundaries(Arch::X86_64, &[0x48, 0xF7, 0x00, 0x78, 0x56, 0x34, 0x12], 0),
+        find_op_boundary(Arch::X86_64, &[0x48, 0xF7, 0x00, 0x78, 0x56, 0x34, 0x12], 0),
         Ok(7)
     ); // test qword [rax], 0x12345678
-    assert_eq!(find_ops_boundaries(Arch::X86_64, &[0x48, 0xF7, 0xD8], 0), Ok(3)); // neg rax
+    assert_eq!(find_op_boundary(Arch::X86_64, &[0x48, 0xF7, 0xD8], 0), Ok(3)); // neg rax
 
     // REX.W wins over 0x66 for 0xB8..=0xBF (8-byte immediate)
     assert_eq!(
-        find_ops_boundaries(Arch::X86_64, &[0x66, 0x48, 0xB8, 1, 2, 3, 4, 5, 6, 7, 8], 0),
+        find_op_boundary(Arch::X86_64, &[0x66, 0x48, 0xB8, 1, 2, 3, 4, 5, 6, 7, 8], 0),
         Ok(11)
     );
 
     // Moffs (0xA0..=0xA3)
-    assert_eq!(find_ops_boundaries(Arch::X86_64, &[0xA1, 1, 2, 3, 4, 5, 6, 7, 8], 0), Ok(9));
-    assert_eq!(find_ops_boundaries(Arch::X86_64, &[0x67, 0xA1, 1, 2, 3, 4], 0), Ok(6));
-    assert_eq!(find_ops_boundaries(Arch::X86, &[0xA1, 1, 2, 3, 4], 0), Ok(5));
-    assert_eq!(find_ops_boundaries(Arch::X86, &[0x67, 0xA1, 1, 2], 0), Ok(4));
+    assert_eq!(find_op_boundary(Arch::X86_64, &[0xA1, 1, 2, 3, 4, 5, 6, 7, 8], 0), Ok(9));
+    assert_eq!(find_op_boundary(Arch::X86_64, &[0x67, 0xA1, 1, 2, 3, 4], 0), Ok(6));
+    assert_eq!(find_op_boundary(Arch::X86, &[0xA1, 1, 2, 3, 4], 0), Ok(5));
+    assert_eq!(find_op_boundary(Arch::X86, &[0x67, 0xA1, 1, 2], 0), Ok(4));
 
     // Mode differences: 0x40 is INC EAX in X86 vs REX in X86_64; 0x9A is CALLF in X86
-    assert_eq!(find_ops_boundaries(Arch::X86, &[0x40], 0), Ok(1));
-    assert_eq!(find_ops_boundaries(Arch::X86, &[0x9A, 1, 2, 3, 4, 5, 6], 0), Ok(7));
-    assert_eq!(find_ops_boundaries(Arch::X86, &[0x66, 0x9A, 1, 2, 3, 4], 0), Ok(6));
+    assert_eq!(find_op_boundary(Arch::X86, &[0x40], 0), Ok(1));
+    assert_eq!(find_op_boundary(Arch::X86, &[0x9A, 1, 2, 3, 4, 5, 6], 0), Ok(7));
+    assert_eq!(find_op_boundary(Arch::X86, &[0x66, 0x9A, 1, 2, 3, 4], 0), Ok(6));
     assert_eq!(
-        find_ops_boundaries(Arch::X86_64, &[0x9A, 1, 2, 3, 4, 5, 6], 0),
+        find_op_boundary(Arch::X86_64, &[0x9A, 1, 2, 3, 4, 5, 6], 0),
         Err(LdeError::FailedToFindLength)
     );
 
     // 2-byte (0F 1F multi-byte NOP, SYSCALL, BSWAP) and 3-byte (0F 38 / 0F 3A) opcodes
-    assert_eq!(find_ops_boundaries(Arch::X86_64, &[0x0F, 0x1F, 0x44, 0x00, 0x00], 0), Ok(5));
-    assert_eq!(find_ops_boundaries(Arch::X86_64, &[0x0F, 0x05], 0), Ok(2));
-    assert_eq!(find_ops_boundaries(Arch::X86_64, &[0x48, 0x0F, 0xC8], 0), Ok(3));
-    assert_eq!(find_ops_boundaries(Arch::X86_64, &[0x66, 0x0F, 0x38, 0x00, 0xC1], 0), Ok(5)); // pshufb
-    assert_eq!(find_ops_boundaries(Arch::X86_64, &[0x66, 0x0F, 0x3A, 0x0F, 0xC1, 0x04], 0), Ok(6)); // palignr
+    assert_eq!(find_op_boundary(Arch::X86_64, &[0x0F, 0x1F, 0x44, 0x00, 0x00], 0), Ok(5));
+    assert_eq!(find_op_boundary(Arch::X86_64, &[0x0F, 0x05], 0), Ok(2));
+    assert_eq!(find_op_boundary(Arch::X86_64, &[0x48, 0x0F, 0xC8], 0), Ok(3));
+    assert_eq!(find_op_boundary(Arch::X86_64, &[0x66, 0x0F, 0x38, 0x00, 0xC1], 0), Ok(5)); // pshufb
+    assert_eq!(find_op_boundary(Arch::X86_64, &[0x66, 0x0F, 0x3A, 0x0F, 0xC1, 0x04], 0), Ok(6)); // palignr
 
     // ENTER (0xC8) and SIB + disp32 ([disp32] / [r12 + disp8])
-    assert_eq!(find_ops_boundaries(Arch::X86_64, &[0xC8, 0x10, 0x00, 0x00], 0), Ok(4));
-    assert_eq!(find_ops_boundaries(Arch::X86_64, &[0x49, 0x89, 0x44, 0x24, 0x08], 0), Ok(5)); // mov [r12+8], rax
+    assert_eq!(find_op_boundary(Arch::X86_64, &[0xC8, 0x10, 0x00, 0x00], 0), Ok(4));
+    assert_eq!(find_op_boundary(Arch::X86_64, &[0x49, 0x89, 0x44, 0x24, 0x08], 0), Ok(5)); // mov [r12+8], rax
 
     // Error cases: out of bounds, invalid in mode, >15 bytes
     assert_eq!(
-        find_ops_boundaries(Arch::X86_64, &[0x66], 0),
+        find_op_boundary(Arch::X86_64, &[0x66], 0),
         Err(LdeError::OutOfBounds { position: 1, buffer_size: 1 })
     );
     assert_eq!(
-        find_ops_boundaries(Arch::X86_64, &[0x48, 0x89], 0),
+        find_op_boundary(Arch::X86_64, &[0x48, 0x89], 0),
         Err(LdeError::OutOfBounds { position: 2, buffer_size: 2 })
     );
-    assert_eq!(
-        find_ops_boundaries(Arch::X86_64, &[0x06], 0),
-        Err(LdeError::FailedToFindLength)
+    assert_eq!(find_op_boundary(Arch::X86_64, &[0x06], 0), Err(LdeError::FailedToFindLength));
+    assert_eq!(find_op_boundary(Arch::X86_64, &[0x66; 16], 0), Err(LdeError::FailedToFindLength));
+}
+
+#[test]
+fn test_memory_sib_index_base() {
+    let asm64 = Assembler::x86_64();
+    let asm32 = Assembler::x86();
+
+    // [rax + rbx*4]
+    let mem = Memory::sib(
+        SibScale::Scale4,
+        Some(Reg64::RBX.into()),
+        Some(Reg64::RAX.into()),
+        None,
+        OperandSize::Bit64,
+    );
+    assert_eq!(asm64.mov_bytes(Reg64::RAX, mem).unwrap(), [0x48, 0x8B, 0x04, 0x98]);
+
+    // [rsp + rbx*4] (RSP as base is valid!)
+    let mem = Memory::sib(
+        SibScale::Scale4,
+        Some(Reg64::RBX.into()),
+        Some(Reg64::RSP.into()),
+        None,
+        OperandSize::Bit64,
+    );
+    assert_eq!(asm64.mov_bytes(Reg64::RAX, mem).unwrap(), [0x48, 0x8B, 0x04, 0x9C]);
+
+    // [rbp + rbx*4] and [rbp + rbx*4 + 4] (must force disp8 +0 for None, and 1-byte disp8 for 4)
+    let mem = Memory::sib(
+        SibScale::Scale4,
+        Some(Reg64::RBX.into()),
+        Some(Reg64::RBP.into()),
+        None,
+        OperandSize::Bit64,
+    );
+    assert_eq!(asm64.mov_bytes(Reg64::RAX, mem).unwrap(), [0x48, 0x8B, 0x44, 0x9D, 0x00]);
+    let mem = Memory::sib(
+        SibScale::Scale4,
+        Some(Reg64::RBX.into()),
+        Some(Reg64::RBP.into()),
+        Some(4),
+        OperandSize::Bit64,
+    );
+    assert_eq!(asm64.mov_bytes(Reg64::RAX, mem).unwrap(), [0x48, 0x8B, 0x44, 0x9D, 0x04]);
+
+    // Extended registers: [r13 + r12*8 + 0x10] (REX.W=1, REX.X=1, REX.B=1 -> 0x4B; R12 valid as index!)
+    let mem = Memory::sib(
+        SibScale::Scale8,
+        Some(Reg64::R12.into()),
+        Some(Reg64::R13.into()),
+        Some(0x10),
+        OperandSize::Bit64,
+    );
+    assert_eq!(asm64.mov_bytes(Reg64::RAX, mem).unwrap(), [0x4B, 0x8B, 0x44, 0xE5, 0x10]);
+
+    // [r13 + r12*8] (R13 as base with disp=None also forces disp8 +0)
+    let mem = Memory::sib(
+        SibScale::Scale8,
+        Some(Reg64::R12.into()),
+        Some(Reg64::R13.into()),
+        None,
+        OperandSize::Bit64,
+    );
+    assert_eq!(asm64.mov_bytes(Reg64::RAX, mem).unwrap(), [0x4B, 0x8B, 0x44, 0xE5, 0x00]);
+
+    // disp8 boundary values: -128 and 127 fit in disp8; -129 and 128 need disp32
+    let mem = Memory::sib(
+        SibScale::Scale2,
+        Some(Reg64::RBX.into()),
+        Some(Reg64::RAX.into()),
+        Some(-128),
+        OperandSize::Bit64,
+    );
+    assert_eq!(asm64.mov_bytes(Reg64::RAX, mem).unwrap(), [0x48, 0x8B, 0x44, 0x58, 0x80]);
+    let mem = Memory::sib(
+        SibScale::Scale2,
+        Some(Reg64::RBX.into()),
+        Some(Reg64::RAX.into()),
+        Some(127),
+        OperandSize::Bit64,
+    );
+    assert_eq!(asm64.mov_bytes(Reg64::RAX, mem).unwrap(), [0x48, 0x8B, 0x44, 0x58, 0x7F]);
+    let mem = Memory::sib(
+        SibScale::Scale2,
+        Some(Reg64::RBX.into()),
+        Some(Reg64::RAX.into()),
+        Some(128),
+        OperandSize::Bit64,
     );
     assert_eq!(
-        find_ops_boundaries(Arch::X86_64, &[0x66; 16], 0),
-        Err(LdeError::FailedToFindLength)
+        asm64.mov_bytes(Reg64::RAX, mem).unwrap(),
+        [0x48, 0x8B, 0x84, 0x58, 0x80, 0x00, 0x00, 0x00]
+    );
+
+    // No base: [rax*4 + 4] and [rax*4] MUST emit 4-byte disp32 (mod=00, sib_base=5)
+    let mem = Memory::sib(
+        SibScale::Scale4,
+        Some(Reg64::RAX.into()),
+        None,
+        Some(4),
+        OperandSize::Bit64,
+    );
+    assert_eq!(
+        asm64.mov_bytes(Reg64::RAX, mem).unwrap(),
+        [0x48, 0x8B, 0x04, 0x85, 0x04, 0x00, 0x00, 0x00]
+    );
+    let mem = Memory::sib(
+        SibScale::Scale4,
+        Some(Reg64::RAX.into()),
+        None,
+        None,
+        OperandSize::Bit64,
+    );
+    assert_eq!(
+        asm64.mov_bytes(Reg64::RAX, mem).unwrap(),
+        [0x48, 0x8B, 0x04, 0x85, 0x00, 0x00, 0x00, 0x00]
+    );
+
+    // 32-bit base/index in X86_64 uses 0x67 address-size prefix
+    let mem = Memory::sib(
+        SibScale::Scale4,
+        Some(Reg32::ECX.into()),
+        Some(Reg32::EAX.into()),
+        Some(0x1234_5678),
+        OperandSize::Bit64,
+    );
+    assert_eq!(
+        asm64.mov_bytes(Reg64::RAX, mem).unwrap(),
+        [0x67, 0x48, 0x8B, 0x84, 0x88, 0x78, 0x56, 0x34, 0x12]
+    );
+
+    // 32-bit x86 mode SIB: [ebp + ecx*2] and [eax*4 + 8]
+    let mem = Memory::sib(
+        SibScale::Scale2,
+        Some(Reg32::ECX.into()),
+        Some(Reg32::EBP.into()),
+        None,
+        OperandSize::Bit32,
+    );
+    assert_eq!(asm32.mov_bytes(Reg32::EAX, mem).unwrap(), [0x8B, 0x44, 0x4D, 0x00]);
+    let mem = Memory::sib(
+        SibScale::Scale4,
+        Some(Reg32::EAX.into()),
+        None,
+        Some(8),
+        OperandSize::Bit32,
+    );
+    assert_eq!(asm32.mov_bytes(Reg32::EAX, mem).unwrap(), [0x8B, 0x04, 0x85, 0x08, 0x00, 0x00, 0x00]);
+
+    // LDE agrees on SIB lengths too
+    let sib_bytes = asm64
+        .mov_bytes(
+            Reg64::R8,
+            Memory::sib(
+                SibScale::Scale8,
+                Some(Reg64::R12.into()),
+                Some(Reg64::R13.into()),
+                Some(-128),
+                OperandSize::Bit64,
+            ),
+        )
+        .unwrap();
+    assert_eq!(find_op_boundary(Arch::X86_64, &sib_bytes, 0), Ok(sib_bytes.len()));
+
+    // Error cases: RSP/ESP as index, mixed 64/32 base+index, R8+ in 32-bit mode
+    let bad_rsp_index = Memory::sib(
+        SibScale::Scale2,
+        Some(Reg64::RSP.into()),
+        Some(Reg64::RAX.into()),
+        None,
+        OperandSize::Bit64,
+    );
+    assert_eq!(
+        asm64.mov_bytes(Reg64::RAX, bad_rsp_index),
+        Err(AsmError::UnsupportedOperand { operand: Operand::Mem(bad_rsp_index) })
+    );
+    let bad_mixed = Memory::sib(
+        SibScale::Scale2,
+        Some(Reg32::EBX.into()),
+        Some(Reg64::RAX.into()),
+        None,
+        OperandSize::Bit64,
+    );
+    assert_eq!(
+        asm64.mov_bytes(Reg64::RAX, bad_mixed),
+        Err(AsmError::UnsupportedOperand { operand: Operand::Mem(bad_mixed) })
+    );
+    let bad_x86_r8 = Memory::sib(
+        SibScale::Scale2,
+        Some(Reg64::R8.into()),
+        Some(Reg32::EAX.into()),
+        None,
+        OperandSize::Bit32,
+    );
+    assert_eq!(
+        asm32.mov_bytes(Reg32::EAX, bad_x86_r8),
+        Err(AsmError::UnsupportedInMode { arch: Arch::X86, operand: Operand::Mem(bad_x86_r8) })
     );
 }
